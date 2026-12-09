@@ -20,8 +20,12 @@ That's it — SynQ AI starts answering immediately, no code change needed.
 
 ## How it works
 
-- Text & document questions → `meta/llama-3.3-70b-instruct`
-- Photos → `meta/llama-3.2-90b-vision-instruct`
+- Text & document questions → `nvidia/nemotron-3.5-lightning-30b-a3b`
+- Photos → `nvidia/nemotron-3.5-super-vl-120b-a12b`
+
+(Updated 9 Dec 2026: the older Llama models reached end-of-life on NVIDIA NIM —
+410 Gone — so the defaults were switched to models live on the account.
+Override anytime with the NVIDIA_TEXT_MODEL / NVIDIA_VISION_MODEL env vars.)
   (override with env vars `NVIDIA_TEXT_MODEL` / `NVIDIA_VISION_MODEL`)
 - Attachments up to **20 MB** are uploaded by the app to a private Supabase
   bucket (`ai-uploads`, only the owner can read their own files) and passed
