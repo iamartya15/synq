@@ -13,7 +13,7 @@
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const TEXT_MODEL = process.env.NVIDIA_TEXT_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b';
-const VISION_MODEL = process.env.NVIDIA_VISION_MODEL || 'google/gemma-3-12b-it';
+const VISION_MODEL = process.env.NVIDIA_VISION_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 const MAX_TEXT_CHARS = 60000; /* ~15k tokens of document text, safely truncated */
 
 function send(res, code, obj) {
