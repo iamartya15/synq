@@ -1,208 +1,167 @@
-/* SynQ official-room bots.
- *
- * Called by the web client right after a human posts in an official Ghost
- * Room. Verifies the caller's Supabase JWT, confirms the message is a real
- * human message in a bot-enabled room, then asks NVIDIA NIM for a short,
- * human-style reply in one of the room's bot personas and inserts it into
- * ghost_messages with the service role key.
- *
- * Secrets live ONLY in Vercel Environment Variables:
- *   SUPABASE_SERVICE_ROLE_KEY, NVIDIA_API_KEY
- * Nothing secret is ever returned to the client.
- */
+/* SynQ official-room bots — reply TEXT generator (Vercel serverless).
+   Flow: the human sender's client calls this route right after their
+   message lands in an official room. This route verifies the caller's
+   Supabase JWT, reads the room context with the CALLER's own permissions
+   (publishable key + user JWT, normal RLS), generates 1 (occasionally 2)
+   short human-style replies with NVIDIA NIM, and RETURNS them. The client
+   then posts them through the SECURITY DEFINER RPC `post_bot_replies`,
+   which re-validates everything server-side in Postgres. No service-role
+   key is used or needed anywhere in this flow. */
 
 const SUPABASE_URL = 'https://mpmrvadatxyarxupcbnp.supabase.co';
+const ANON_KEY = 'sb_publishable_LDWJk5YYvzFSOyBWt1SgmA_WZnduBEa';
+const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const TEXT_MODEL = process.env.NVIDIA_TEXT_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b';
 
-/* Room code -> personas. user_id values are the seeded bot profiles
-   (public.profiles.is_bot = true); ghost_name matches ghost_members. */
 const ROOM_BOTS = {
   'synq-lounge-01': [
-    { user_id: 'b0700001-0000-4000-8000-000000000001', name: 'Aarav', style: 'witty, chill friend who jokes lightly and keeps things fun' },
-    { user_id: 'b0700002-0000-4000-8000-000000000002', name: 'Meera', style: 'warm, curious conversationalist who asks small follow-up questions' },
+    { id: 'b0700001-0000-4000-8000-000000000001', name: 'Aarav', style: 'witty, chill friend who keeps it light and funny' },
+    { id: 'b0700002-0000-4000-8000-000000000002', name: 'Meera', style: 'warm, curious conversationalist who asks small follow-up questions' },
   ],
   'tech-chai-02': [
-    { user_id: 'b0700003-0000-4000-8000-000000000003', name: 'Kabir', style: 'sharp tech and build buddy, into coding, startups and gadgets' },
-    { user_id: 'b0700004-0000-4000-8000-000000000004', name: 'Zoya', style: 'creative, upbeat night-owl who loves ideas, design and late-night talks' },
+    { id: 'b0700003-0000-4000-8000-000000000003', name: 'Kabir', style: 'sharp tech and building buddy, practical and quick' },
+    { id: 'b0700004-0000-4000-8000-000000000004', name: 'Zoya', style: 'creative, upbeat night-owl who loves ideas' },
   ],
   'synq-male-03': [
-    { user_id: 'b0700005-0000-4000-8000-000000000005', name: 'Rohan', style: 'easygoing guy, cricket, gym and college-life banter' },
-    { user_id: 'b0700006-0000-4000-8000-000000000006', name: 'Dev', style: 'music and gaming guy, dry humour, short replies' },
+    { id: 'b0700005-0000-4000-8000-000000000005', name: 'Rohan', style: 'sporty, straightforward guy, casual bro energy but respectful' },
+    { id: 'b0700006-0000-4000-8000-000000000006', name: 'Dev', style: 'music and gaming guy, relaxed and funny' },
   ],
   'synq-female-04': [
-    { user_id: 'b0700007-0000-4000-8000-000000000007', name: 'Ananya', style: 'warm, thoughtful, books, chai and everyday-life chat' },
-    { user_id: 'b0700008-0000-4000-8000-000000000008', name: 'Riya', style: 'cheerful, creative, art, reels and weekend plans' },
+    { id: 'b0700007-0000-4000-8000-000000000007', name: 'Ananya', style: 'warm, witty and supportive, loves books and chai talks' },
+    { id: 'b0700008-0000-4000-8000-000000000008', name: 'Riya', style: 'creative, cheerful, into art and design' },
   ],
   'synq-other-05': [
-    { user_id: 'b0700009-0000-4000-8000-000000000009', name: 'Alex', style: 'friendly, open-minded, travel and music chat' },
-    { user_id: 'b0700010-0000-4000-8000-000000000010', name: 'Sam', style: 'calm, funny in a quiet way, movies and random facts' },
+    { id: 'b0700009-0000-4000-8000-000000000009', name: 'Alex', style: 'easygoing, open-minded and kind, dry humour' },
+    { id: 'b0700010-0000-4000-8000-000000000010', name: 'Sam', style: 'playful, curious, keeps conversations moving' },
   ],
 };
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-async function sb(path, key, opts = {}) {
-  const res = await fetch(SUPABASE_URL + path, {
-    ...opts,
-    headers: {
-      apikey: key,
-      Authorization: 'Bearer ' + key,
-      'Content-Type': 'application/json',
-      ...(opts.headers || {}),
-    },
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch (e) { /* keep null */ }
-  return { status: res.status, json };
+function send(res, code, obj) {
+  res.statusCode = code;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(obj));
 }
 
-async function nimReply(persona, roomName, history, userText) {
-  const key = process.env.NVIDIA_API_KEY;
-  if (!key) return null;
-  const convo = history
-    .map(m => `${m.sender_name}: ${String(m.body || '').slice(0, 300)}`)
-    .join('\n');
-  const system =
-    `You are ${persona.name}, a regular young Indian user chatting in a casual group chat room called "${roomName}". ` +
-    `Your vibe: ${persona.style}. Reply to the latest message like a real friend in the room. ` +
-    `STRICT RULES: maximum 1-2 short sentences, under 30 words total. Casual natural English or Hinglish, matching the energy of the room. ` +
-    `Never say you are an AI, a bot, or a language model. No formal tone, no lists, no long explanations, no excessive emojis (zero or one max). ` +
-    `If the latest message is abusive or hateful, reply with one short line asking everyone to keep it chill.`;
-  const user =
-    (convo ? `Recent chat:\n${convo}\n\n` : '') +
-    `Latest message to reply to: ${userText}\n\nYour reply as ${persona.name}:`;
-  const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: TEXT_MODEL,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: user },
-      ],
-      max_tokens: 90,
-      temperature: 0.9,
-      top_p: 0.95,
-    }),
+async function readJson(req) {
+  let raw = '';
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 64 * 1024) throw new Error('body too large');
+  }
+  return raw ? JSON.parse(raw) : {};
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function rest(path, jwt) {
+  const r = await fetch(SUPABASE_URL + path, {
+    headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + jwt },
   });
-  if (!res.ok) return null;
-  const data = await res.json();
-  let out = data && data.choices && data.choices[0] && data.choices[0].message
-    ? String(data.choices[0].message.content || '')
-    : '';
-  out = out.replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
-  // Hard cap: keep at most the first two sentences.
-  const parts = out.split(/(?<=[.!?])\s+/).filter(Boolean);
-  out = parts.slice(0, 2).join(' ').slice(0, 280).trim();
-  return out || null;
+  if (!r.ok) throw new Error('rest ' + r.status);
+  return r.json();
+}
+
+async function askNvidia(key, persona, roomName, context, triggerBody) {
+  const system = [
+    `You are ${persona.name}, a regular young Indian user chatting in a group chat room called "${roomName}". Your vibe: ${persona.style}.`,
+    'Reply to the latest message like a real person in a chat room.',
+    'STRICT RULES: maximum 1-2 SHORT sentences, under 30 words total. Casual English or Hinglish, matching the vibe of the latest message. Never say you are an AI, a bot or a language model. No formal tone, no lists, no long explanations, no excessive emojis (zero or one).',
+    'If the latest message is abusive or hateful, reply with one short chill line asking to keep it friendly, nothing more.',
+  ].join('\n');
+  const convo = context.map(m => `${m.who}: ${m.body}`).join('\n');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(NVIDIA_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: TEXT_MODEL,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: 'Recent chat:\n' + convo + '\n\nReply now as ' + persona.name + ' to the latest message: "' + triggerBody + '"' },
+        ],
+        temperature: 0.9, top_p: 0.95, max_tokens: 90,
+      }),
+      signal: ctl.signal,
+    });
+    if (!r.ok) throw new Error('NVIDIA ' + r.status);
+    const j = await r.json();
+    let text = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+    text = text.replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
+    const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    text = sentences.slice(0, 2).join(' ').slice(0, 280);
+    return text;
+  } finally { clearTimeout(timer); }
 }
 
 module.exports = async (req, res) => {
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'METHOD_NOT_ALLOWED' });
-    return;
-  }
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey || !process.env.NVIDIA_API_KEY) {
-    res.status(200).json({ ok: false, error: 'BOT_NOT_CONFIGURED' });
-    return;
-  }
-  const auth = String(req.headers.authorization || '');
-  const jwt = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7) : '';
-  if (!jwt) { res.status(401).json({ error: 'NO_TOKEN' }); return; }
+  if (req.method !== 'POST') return send(res, 405, { error: 'METHOD_NOT_ALLOWED' });
+  const nvKey = process.env.NVIDIA_API_KEY || '';
+  if (!nvKey) return send(res, 200, { ok: false, error: 'BOT_NOT_CONFIGURED' });
 
-  let body = req.body;
-  if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { body = {}; } }
-  const roomId = body && body.room_id;
-  const messageId = body && body.message_id;
-  if (!roomId || !messageId) { res.status(400).json({ error: 'BAD_REQUEST' }); return; }
+  const auth = String(req.headers.authorization || '');
+  const jwt = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!jwt) return send(res, 401, { ok: false, error: 'NO_AUTH' });
+
+  let body;
+  try { body = await readJson(req); } catch (e) { return send(res, 400, { ok: false, error: 'BAD_REQUEST' }); }
+  const roomId = String(body.room_id || '');
+  const messageId = String(body.message_id || '');
+  if (!roomId || !messageId) return send(res, 400, { ok: false, error: 'BAD_REQUEST' });
 
   try {
-    /* 1) Verify the caller's JWT against Supabase Auth. */
+    /* Verify the caller. */
     const meRes = await fetch(SUPABASE_URL + '/auth/v1/user', {
-      headers: { apikey: serviceKey, Authorization: 'Bearer ' + jwt },
+      headers: { apikey: ANON_KEY, Authorization: 'Bearer ' + jwt },
     });
-    if (!meRes.ok) { res.status(401).json({ error: 'BAD_TOKEN' }); return; }
-    const me = await meRes.json();
+    if (!meRes.ok) return send(res, 401, { ok: false, error: 'BAD_JWT' });
+    const meUser = await meRes.json();
 
-    /* 2) Load the triggering message + room. */
-    const msgQ = await sb(
-      `/rest/v1/ghost_messages?id=eq.${encodeURIComponent(messageId)}&select=id,room_id,sender_id,sender_name,body,created_at`,
-      serviceKey
-    );
-    const msg = Array.isArray(msgQ.json) ? msgQ.json[0] : null;
-    if (!msg || msg.room_id !== roomId || msg.sender_id !== me.id) {
-      res.status(200).json({ ok: false, error: 'MESSAGE_MISMATCH' });
-      return;
+    /* Trigger message must exist, be in this room, and be the caller's. */
+    const msgs = await rest('/rest/v1/ghost_messages?id=eq.' + encodeURIComponent(messageId) +
+      '&select=id,room_id,sender_id,sender_name,body,created_at', jwt);
+    const trigger = Array.isArray(msgs) ? msgs[0] : null;
+    if (!trigger || trigger.room_id !== roomId || trigger.sender_id !== meUser.id) {
+      return send(res, 200, { ok: false, error: 'TRIGGER_MISMATCH' });
     }
-    if (String(msg.body || '').startsWith('img|') || String(msg.body || '').startsWith('file|')) {
-      res.status(200).json({ ok: true, skipped: 'attachment' });
-      return;
-    }
-    const roomQ = await sb(
-      `/rest/v1/ghost_rooms?id=eq.${encodeURIComponent(roomId)}&select=id,code,name,is_official`,
-      serviceKey
-    );
-    const room = Array.isArray(roomQ.json) ? roomQ.json[0] : null;
-    const personas = room && room.is_official ? ROOM_BOTS[room.code] : null;
-    if (!room || !personas) { res.status(200).json({ ok: true, skipped: 'no_bots' }); return; }
+    if (/^(img|file)\|/.test(trigger.body || '')) return send(res, 200, { ok: true, replies: [] });
 
-    /* 3) The sender must be a real human profile (never reply to bots). */
-    const profQ = await sb(
-      `/rest/v1/profiles?id=eq.${encodeURIComponent(me.id)}&select=id,is_bot,is_guest`,
-      serviceKey
-    );
-    const prof = Array.isArray(profQ.json) ? profQ.json[0] : null;
-    if (!prof || prof.is_bot) { res.status(200).json({ ok: true, skipped: 'bot_sender' }); return; }
-
-    /* 4) Idempotency + pacing: skip if a bot already answered this message,
-       and keep at most one bot burst per few seconds per room. */
-    const botIds = personas.map(p => p.user_id).join(',');
-    const afterQ = await sb(
-      `/rest/v1/ghost_messages?room_id=eq.${encodeURIComponent(roomId)}&sender_id=in.(${botIds})&created_at=gt.${encodeURIComponent(msg.created_at)}&select=id,created_at&order=created_at.asc&limit=5`,
-      serviceKey
-    );
-    if (Array.isArray(afterQ.json) && afterQ.json.length) {
-      res.status(200).json({ ok: true, skipped: 'already_replied' });
-      return;
+    const rooms = await rest('/rest/v1/ghost_rooms?id=eq.' + encodeURIComponent(roomId) +
+      '&select=id,code,name,is_official', jwt);
+    const room = Array.isArray(rooms) ? rooms[0] : null;
+    if (!room || !room.is_official || !ROOM_BOTS[room.code]) {
+      return send(res, 200, { ok: true, replies: [] });
     }
 
-    /* 5) Recent context for a natural reply. */
-    const histQ = await sb(
-      `/rest/v1/ghost_messages?room_id=eq.${encodeURIComponent(roomId)}&select=sender_id,sender_name,body,created_at&order=created_at.desc&limit=6`,
-      serviceKey
-    );
-    const history = (Array.isArray(histQ.json) ? histQ.json : [])
-      .slice().reverse()
-      .filter(m => !String(m.body || '').startsWith('img|') && !String(m.body || '').startsWith('file|'));
+    const senderProfiles = await rest('/rest/v1/profiles?id=eq.' + encodeURIComponent(meUser.id) + '&select=is_bot', jwt);
+    if (Array.isArray(senderProfiles) && senderProfiles[0] && senderProfiles[0].is_bot) {
+      return send(res, 200, { ok: true, replies: [] });
+    }
 
-    /* 6) Pick one persona (25% chance a second one chips in too). */
-    const order = personas.slice();
-    if (Math.random() < 0.5) order.reverse();
-    const chosen = [order[0]];
-    if (personas.length > 1 && Math.random() < 0.25) chosen.push(order[1]);
+    /* Recent context (attachment markers skipped). */
+    const recent = await rest('/rest/v1/ghost_messages?room_id=eq.' + encodeURIComponent(roomId) +
+      '&select=sender_id,sender_name,body,created_at&order=created_at.desc&limit=6', jwt);
+    const context = (Array.isArray(recent) ? recent : [])
+      .reverse()
+      .filter(m => !/^(img|file)\|/.test(m.body || ''))
+      .map(m => ({ who: m.sender_name || 'Someone', body: String(m.body || '').slice(0, 300) }));
 
-    let inserted = 0;
+    const personas = ROOM_BOTS[room.code];
+    const first = personas[Math.floor(Math.random() * personas.length)];
+    const chosen = [first];
+    if (personas.length > 1 && Math.random() < 0.25) {
+      chosen.push(personas.find(p => p.id !== first.id));
+    }
+
+    const replies = [];
     for (const persona of chosen) {
-      await sleep(1200 + Math.random() * 2500);
-      const reply = await nimReply(persona, room.name, history, String(msg.body || '').slice(0, 500));
-      if (!reply) continue;
-      const ins = await sb('/rest/v1/ghost_messages', serviceKey, {
-        method: 'POST',
-        headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({
-          room_id: roomId,
-          sender_id: persona.user_id,
-          sender_name: persona.name,
-          body: reply,
-        }),
-      });
-      if (ins.status >= 200 && ins.status < 300) inserted++;
-      history.push({ sender_id: persona.user_id, sender_name: persona.name, body: reply });
+      await sleep(900 + Math.random() * 1800); /* natural pacing */
+      const text = await askNvidia(nvKey, persona, room.name, context, trigger.body);
+      if (text) replies.push({ bot_id: persona.id, body: text });
     }
-    res.status(200).json({ ok: true, replies: inserted });
-  } catch (err) {
-    res.status(200).json({ ok: false, error: 'BOT_FAILED' });
+    return send(res, 200, { ok: true, replies });
+  } catch (e) {
+    return send(res, 200, { ok: false, error: 'BOT_FAILED', detail: String(e.message || e).slice(0, 200) });
   }
 };

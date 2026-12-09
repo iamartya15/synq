@@ -1692,10 +1692,17 @@ function maybeTriggerRoomBot(row){
       const { data: sess } = await sb.auth.getSession();
       const token = sess && sess.session ? sess.session.access_token : '';
       if (!token) return;
-      await fetch('/api/room-bot', {
+      const r = await fetch('/api/room-bot', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ room_id: row.room_id, message_id: row.id })
+      });
+      const j = await r.json().catch(() => null);
+      if (!j || !j.ok || !Array.isArray(j.replies) || !j.replies.length) return;
+      /* The route only generates text; posting goes through the validated
+         SECURITY DEFINER RPC, so no service-role key exists client-side. */
+      await sb.rpc('post_bot_replies', {
+        p_room_id: row.room_id, p_trigger_message_id: row.id, p_replies: j.replies
       });
     } catch (e) { /* bots are best-effort; the chat itself never depends on them */ }
   })();
