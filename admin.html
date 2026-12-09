@@ -45,6 +45,7 @@ button{font:inherit;cursor:pointer}
 .btn:hover{border-color:var(--brand)}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
 .btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.danger-o{background:var(--surface);border-color:var(--danger);color:var(--danger)}
 .btn.sm{padding:6px 12px;font-size:13px;border-radius:10px}
 .btn:disabled{opacity:.55;cursor:default}
 .btnrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
@@ -56,11 +57,18 @@ header.top .sp{flex:1}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
 .tab{border:1px solid var(--border);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:8px 16px;font-weight:600;font-size:14px}
 .tab.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.subtabs{display:flex;gap:8px;margin-bottom:12px}
+.subtab{border:1px solid var(--border);background:var(--surface-2);color:var(--ink-2);border-radius:10px;padding:7px 14px;font-weight:600;font-size:13px}
+.subtab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
 .stat .n{font-size:30px;font-weight:800;line-height:1.1}
 .stat .l{color:var(--muted);font-size:13px;margin-top:2px}
 .stat.alert .n{color:var(--danger)}
+.meter{margin-top:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+.meter .bar{height:12px;border-radius:999px;background:var(--surface-3);overflow:hidden;margin:8px 0 6px}
+.meter .fill{height:100%;background:linear-gradient(90deg,var(--brand),var(--brand-2));border-radius:999px}
+.meter .cap{color:var(--muted);font-size:13px;line-height:1.6}
 .panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
 .tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .tools input[type="search"]{flex:1;min-width:200px;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font:inherit;font-size:14px}
@@ -69,6 +77,8 @@ header.top .sp{flex:1}
 .chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .row{display:flex;gap:12px;align-items:flex-start;padding:12px 6px;border-top:1px solid var(--border)}
 .row:first-child{border-top:none}
+.row.clickable{cursor:pointer}
+.row.clickable:hover{background:var(--surface-2)}
 .av{width:42px;height:42px;border-radius:50%;flex:none;background:linear-gradient(135deg,var(--brand),var(--accent));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px}
 .row .main{flex:1;min-width:0}
 .row .nm{font-weight:700;font-size:15px;overflow-wrap:anywhere}
@@ -93,6 +103,17 @@ header.top .sp{flex:1}
 .spin{width:34px;height:34px;border-radius:50%;border:3.5px solid var(--surface-3);border-top-color:var(--brand);animation:sp 0.8s linear infinite;margin:8px auto}
 @keyframes sp{to{transform:rotate(360deg)}}
 .hidden{display:none!important}
+.msgv{border-top:1px solid var(--border);padding:10px 4px}
+.msgv .mh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.msgv .who{font-weight:700;font-size:13.5px}
+.msgv .when{color:var(--muted);font-size:12px}
+.msgv .del{margin-left:auto}
+.msgv .bd{font-size:14.5px;line-height:1.55;overflow-wrap:anywhere;margin-top:3px;white-space:pre-wrap}
+.msgv img.msgimg{max-width:260px;max-height:260px;border-radius:10px;display:block;margin-top:4px}
+.filechip{display:inline-flex;gap:8px;align-items:center;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:7px 11px;margin-top:4px;font-size:13.5px}
+.viewer-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.viewer-head .t{font-weight:800;font-size:16px;flex:1;min-width:140px}
+input[type="checkbox"].sel{width:18px;height:18px;accent-color:var(--brand);flex:none;margin-top:12px}
 </style>
 </head>
 <body>
@@ -142,13 +163,15 @@ header.top .sp{flex:1}
   <div class="tabs">
     <button class="tab on" data-tab="overview">Overview</button>
     <button class="tab" data-tab="users">Users</button>
+    <button class="tab" data-tab="chats">Chats &amp; Rooms</button>
+    <button class="tab" data-tab="files">Server Files</button>
     <button class="tab" data-tab="reports">Reports</button>
-    <button class="tab" data-tab="rooms">Ghost Rooms</button>
     <button class="tab" data-tab="audit">Audit Log</button>
   </div>
 
   <section id="tab-overview">
     <div class="stats" id="statsGrid"><div class="empty">Loading stats…</div></div>
+    <div class="meter" id="storageMeter"><div class="cap">Loading server storage…</div></div>
   </section>
 
   <section id="tab-users" class="hidden">
@@ -162,7 +185,47 @@ header.top .sp{flex:1}
           <button class="chip" data-f="banned">Banned</button>
         </div>
       </div>
+      <div class="tools">
+        <button class="btn sm danger-o" id="btnDeleteSelectedUsers" disabled>Delete Selected (0)</button>
+        <button class="btn sm danger-o" id="btnCleanGuests">🧹 Clean Up Guest Accounts</button>
+        <span class="sub" style="color:var(--muted);font-size:13px">Delete is permanent: account, chats, messages and files are removed.</span>
+      </div>
       <div id="userList"><div class="empty">Loading users…</div></div>
+    </div>
+  </section>
+
+  <section id="tab-chats" class="hidden">
+    <div class="panel">
+      <div class="subtabs">
+        <button class="subtab on" data-sub="dm">DM Conversations</button>
+        <button class="subtab" data-sub="ghost">Ghost Rooms</button>
+      </div>
+      <div id="chatListWrap">
+        <div class="tools">
+          <input type="search" id="convSearch" placeholder="Search by participant name, @username or email…">
+        </div>
+        <div id="convList"><div class="empty">Loading conversations…</div></div>
+      </div>
+      <div id="roomListWrap" class="hidden">
+        <div id="roomList"><div class="empty">Loading rooms…</div></div>
+      </div>
+      <div id="chatViewer" class="hidden"></div>
+    </div>
+  </section>
+
+  <section id="tab-files" class="hidden">
+    <div class="panel">
+      <div class="tools">
+        <div class="chips" id="bucketFilters">
+          <button class="chip on" data-f="all">All</button>
+          <button class="chip" data-f="chat-media">chat-media</button>
+          <button class="chip" data-f="avatars">avatars</button>
+          <button class="chip" data-f="ai-uploads">ai-uploads</button>
+        </div>
+        <button class="btn sm danger-o" id="btnDeleteSelectedFiles" disabled>Delete Selected (0)</button>
+        <span id="filesTotal" style="color:var(--muted);font-size:13px"></span>
+      </div>
+      <div id="fileList"><div class="empty">Loading files…</div></div>
     </div>
   </section>
 
@@ -177,12 +240,6 @@ header.top .sp{flex:1}
         </div>
       </div>
       <div id="reportList"><div class="empty">Loading reports…</div></div>
-    </div>
-  </section>
-
-  <section id="tab-rooms" class="hidden">
-    <div class="panel">
-      <div id="roomList"><div class="empty">Loading rooms…</div></div>
     </div>
   </section>
 
@@ -205,18 +262,36 @@ import { createClient } from '@supabase/supabase-js';
 const SUPABASE_URL = 'https://mpmrvadatxyarxupcbnp.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_LDWJk5YYvzFSOyBWt1SgmA_WZnduBEa';
 const ADMIN_EMAIL = 'amartyakushwaha30@gmail.com';
+const STORAGE_HOST = 'https://mpmrvadatxyarxupcbnp.supabase.co/storage/';
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function toast(msg){
   $('toastRoot').innerHTML = `<div class="toast">${esc(msg)}</div>`;
-  setTimeout(() => { $('toastRoot').innerHTML = ''; }, 3200);
+  setTimeout(() => { $('toastRoot').innerHTML = ''; }, 3400);
 }
 function fmtTime(ts){
   if (!ts) return 'never';
   try { return new Date(ts).toLocaleString('en-IN', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); }
   catch(e){ return String(ts); }
+}
+function humanBytes(n){
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / 1048576).toFixed(2) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+/* File objects are removed through the Storage API — Supabase blocks direct
+   SQL deletes on storage.objects. The Part 12 admin DELETE policy on
+   storage.objects authorizes these calls for the admin session. */
+async function removeFiles(files){
+  const byBucket = {};
+  (files || []).forEach(f => { if (f && f.bucket_id && f.name) (byBucket[f.bucket_id] = byBucket[f.bucket_id] || []).push(f.name); });
+  for (const b of Object.keys(byBucket)) {
+    try { await sb.storage.from(b).remove(byBucket[b]); } catch (e) { /* already gone */ }
+  }
 }
 function show(view){
   ['viewLoading','viewSignin','viewDenied','viewDash'].forEach(v => $(v).classList.toggle('hidden', v !== view));
@@ -267,7 +342,8 @@ async function gate(){
   $('adminWho').textContent = 'Signed in as ' + email;
   show('viewDash');
   renderStats(stats);
-  loadUsers(); loadReports(); loadRooms(); loadAudit();
+  loadStorageMeter();
+  loadUsers(); loadConvs(); loadRooms(); loadFiles(); loadReports(); loadAudit();
 }
 sb.auth.onAuthStateChange(() => { gate(); });
 
@@ -291,11 +367,11 @@ $('btnTheme').onclick = () => {
 };
 
 /* ---------- tabs ---------- */
+const TABS = ['overview','users','chats','files','reports','audit'];
 document.querySelectorAll('.tab').forEach(btn => {
   btn.onclick = () => {
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b === btn));
-    ['overview','users','reports','rooms','audit'].forEach(t =>
-      $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
+    TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
   };
 });
 
@@ -317,9 +393,23 @@ async function refreshStats(){
   const { data, error } = await sb.rpc('admin_get_stats');
   if (!error && data) renderStats(data);
 }
+async function loadStorageMeter(){
+  const { data, error } = await sb.rpc('admin_list_storage_files', { bucket_filter: 'all' });
+  if (error || !data) { $('storageMeter').innerHTML = '<div class="cap">Storage data unavailable.</div>'; return; }
+  const totals = Array.isArray(data.totals) ? data.totals : [];
+  const used = totals.reduce((a, t) => a + (Number(t.total_bytes) || 0), 0);
+  const FREE = 1000 * 1024 * 1024;
+  const pct = Math.min(100, (used / FREE) * 100);
+  const per = totals.map(t => `${esc(t.bucket_id)}: ${humanBytes(t.total_bytes)} (${esc(t.file_count)} files)`).join(' · ') || 'no files yet';
+  $('storageMeter').innerHTML = `
+    <div style="font-weight:800">🗄️ Server Storage Used</div>
+    <div class="bar"><div class="fill" style="width:${pct.toFixed(2)}%"></div></div>
+    <div class="cap">${humanBytes(used)} of 1,000 MB free tier (${pct.toFixed(2)}%)<br>${per}</div>`;
+}
 
 /* ---------- users ---------- */
 let userFilter = 'all', userSearch = '', userTimer = null;
+const selectedUsers = new Set();
 $('userFilters').addEventListener('click', (e) => {
   const b = e.target.closest('[data-f]'); if (!b) return;
   userFilter = b.dataset.f;
@@ -330,6 +420,11 @@ $('userSearch').addEventListener('input', (e) => {
   clearTimeout(userTimer);
   userTimer = setTimeout(() => { userSearch = e.target.value.trim(); loadUsers(); }, 300);
 });
+function syncUserSelBtn(){
+  const b = $('btnDeleteSelectedUsers');
+  b.disabled = selectedUsers.size === 0;
+  b.textContent = `Delete Selected (${selectedUsers.size})`;
+}
 async function loadUsers(){
   const { data, error } = await sb.rpc('admin_list_users', { search_q: userSearch, filter_type: userFilter });
   if (error) { $('userList').innerHTML = `<div class="err">Could not load users: ${esc(error.message)}</div>`; return; }
@@ -337,6 +432,7 @@ async function loadUsers(){
   if (!users.length) { $('userList').innerHTML = '<div class="empty">No users match.</div>'; return; }
   $('userList').innerHTML = users.map(u => `
     <div class="row">
+      <input type="checkbox" class="sel" data-seluser="${esc(u.id)}" ${selectedUsers.has(u.id) ? 'checked' : ''}>
       <div class="av">${esc((u.display_name || '?').trim().charAt(0).toUpperCase() || '?')}</div>
       <div class="main">
         <div class="nm">${esc(u.display_name)}${u.username ? ` <span class="sub">@${esc(u.username)}</span>` : ''}</div>
@@ -347,10 +443,25 @@ async function loadUsers(){
           ${u.is_banned ? '<span class="bdg banned">Banned</span>' : ''}
         </div>
       </div>
-      <button class="btn sm ${u.is_banned ? '' : 'danger'}" data-ban="${esc(u.id)}" data-banned="${u.is_banned ? '1' : ''}" data-name="${esc(u.display_name)}">${u.is_banned ? 'Unban' : 'Ban'}</button>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn sm ${u.is_banned ? '' : 'danger'}" data-ban="${esc(u.id)}" data-banned="${u.is_banned ? '1' : ''}" data-name="${esc(u.display_name)}">${u.is_banned ? 'Unban' : 'Ban'}</button>
+        <button class="btn sm danger-o" data-deluser="${esc(u.id)}" data-name="${esc(u.display_name)}">Delete</button>
+      </div>
     </div>`).join('');
 }
+$('userList').addEventListener('change', (e) => {
+  const c = e.target.closest('[data-seluser]'); if (!c) return;
+  if (c.checked) selectedUsers.add(c.dataset.seluser); else selectedUsers.delete(c.dataset.seluser);
+  syncUserSelBtn();
+});
 $('userList').addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-deluser]');
+  if (del) {
+    const ok = await confirmModal({ title: 'Delete user permanently?', body: `<strong>${esc(del.dataset.name)}</strong> will be deleted forever: account, profile, chats, messages and uploaded files. This cannot be undone.`, confirmLabel: 'Delete user', danger: true });
+    if (ok === null) return;
+    await deleteUser(del.dataset.deluser);
+    return;
+  }
   const b = e.target.closest('[data-ban]'); if (!b) return;
   const id = b.dataset.ban, banned = b.dataset.banned === '1', name = b.dataset.name;
   if (banned) {
@@ -363,12 +474,299 @@ $('userList').addEventListener('click', async (e) => {
     await setBan(id, true, reason);
   }
 });
+async function deleteUser(id){
+  const { data, error } = await sb.rpc('admin_delete_user', { target_user_id: id });
+  if (error) { toast('Delete failed: ' + error.message); return false; }
+  await removeFiles(data && data.files ? data.files : []);
+  selectedUsers.delete(id);
+  return true;
+}
+$('btnDeleteSelectedUsers').onclick = async () => {
+  const ids = [...selectedUsers];
+  if (!ids.length) return;
+  const ok = await confirmModal({ title: `Delete ${ids.length} users permanently?`, body: `All selected accounts, their chats, messages and files will be removed forever. This cannot be undone.`, confirmLabel: `Delete ${ids.length} users`, danger: true });
+  if (ok === null) return;
+  let done = 0;
+  for (const id of ids) { if (await deleteUser(id)) done++; }
+  toast(`Deleted ${done} of ${ids.length} users`);
+  syncUserSelBtn(); loadUsers(); refreshStats(); loadAudit(); loadStorageMeter();
+};
+$('btnCleanGuests').onclick = async () => {
+  const ok = await confirmModal({ title: 'Clean up ALL guest accounts?', body: `Every <strong>guest</strong> account (and its chats, messages and files) will be permanently deleted. Registered accounts are not touched. This cannot be undone.`, confirmLabel: 'Delete all guests', danger: true });
+  if (ok === null) return;
+  const { data, error } = await sb.rpc('admin_bulk_delete_guests', { older_than_hours: 0 });
+  if (error) { toast('Cleanup failed: ' + error.message); return; }
+  /* Remove the deleted guests' stored files through the Storage API. */
+  const gids = new Set((data && data.guest_ids) || []);
+  if (gids.size) {
+    const { data: fd } = await sb.rpc('admin_list_storage_files', { bucket_filter: 'all' });
+    const files = fd && Array.isArray(fd.files) ? fd.files : [];
+    await removeFiles(files.filter(f => (f.owner && gids.has(f.owner)) || gids.has(String(f.name || '').split('/')[0])));
+  }
+  toast(`Guest cleanup done: ${data && data.deleted ? data.deleted : 0} accounts deleted`);
+  selectedUsers.clear(); syncUserSelBtn();
+  loadUsers(); refreshStats(); loadAudit(); loadStorageMeter(); loadConvs(); loadFiles();
+};
 async function setBan(id, ban, reason){
   const { error } = await sb.rpc('admin_set_user_ban', { target_user_id: id, ban, reason });
   if (error) { toast('Failed: ' + error.message); return; }
   toast(ban ? 'User banned' : 'User unbanned');
   loadUsers(); refreshStats(); loadAudit();
 }
+
+/* ---------- chats & rooms inspector ---------- */
+let chatSub = 'dm', convSearch = '', convTimer = null, currentConv = null, currentRoom = null;
+document.querySelectorAll('[data-sub]').forEach(b => {
+  b.onclick = () => {
+    chatSub = b.dataset.sub;
+    document.querySelectorAll('[data-sub]').forEach(x => x.classList.toggle('on', x === b));
+    closeViewer();
+    $('chatListWrap').classList.toggle('hidden', chatSub !== 'dm');
+    $('roomListWrap').classList.toggle('hidden', chatSub !== 'ghost');
+  };
+});
+$('convSearch').addEventListener('input', (e) => {
+  clearTimeout(convTimer);
+  convTimer = setTimeout(() => { convSearch = e.target.value.trim(); loadConvs(); }, 300);
+});
+function partLabel(p){
+  if (!p) return 'Unknown';
+  return `${p.display_name}${p.username ? ' @' + p.username : ''}${p.email ? ' · ' + p.email : ''}`;
+}
+async function loadConvs(){
+  const { data, error } = await sb.rpc('admin_list_conversations', { search_q: convSearch });
+  if (error) { $('convList').innerHTML = `<div class="err">Could not load conversations: ${esc(error.message)}</div>`; return; }
+  const convs = Array.isArray(data) ? data : [];
+  if (!convs.length) { $('convList').innerHTML = '<div class="empty">No conversations found.</div>'; return; }
+  $('convList').innerHTML = convs.map(c => {
+    const parts = Array.isArray(c.participants) ? c.participants : [];
+    return `
+    <div class="row clickable" data-openconv="${esc(c.id)}">
+      <div class="av">💬</div>
+      <div class="main">
+        <div class="nm">${parts.map(p => esc(partLabel(p))).join(' ↔ ') || 'Conversation'}</div>
+        <div class="sub">${esc(c.message_count)} messages · Last: ${esc(fmtTime(c.last_message_at))} · Started ${esc(fmtTime(c.created_at))}</div>
+        ${c.last_message_preview ? `<div class="sub">“${esc(String(c.last_message_preview).slice(0, 90))}”</div>` : ''}
+      </div>
+      <span class="chev" style="color:var(--muted);font-size:20px">›</span>
+    </div>`;
+  }).join('');
+}
+function renderMsgBody(body){
+  const b = String(body || '');
+  if (b.startsWith('img|')) {
+    const p = b.split('|');
+    if (p[1] && p[1].startsWith(STORAGE_HOST)) {
+      return `<img class="msgimg" src="${esc(p[1])}" alt="image" loading="lazy">${p[2] ? `<div>${esc(p.slice(2).join('|'))}</div>` : ''}`;
+    }
+    return esc(b);
+  }
+  if (b.startsWith('file|')) {
+    const p = b.split('|');
+    if (p[1] && p[1].startsWith(STORAGE_HOST)) {
+      return `<span class="filechip">📎 <a href="${esc(p[1])}" target="_blank" rel="noopener">${esc(p[2] || 'file')}</a> <span style="color:var(--muted)">${esc(humanBytes(p[3]))}</span></span>`;
+    }
+    return esc(b);
+  }
+  return esc(b);
+}
+function closeViewer(){
+  currentConv = null; currentRoom = null;
+  $('chatViewer').classList.add('hidden');
+  $('chatViewer').innerHTML = '';
+  $('chatListWrap').classList.toggle('hidden', chatSub !== 'dm');
+  $('roomListWrap').classList.toggle('hidden', chatSub !== 'ghost');
+}
+async function openConv(id){
+  currentConv = id; currentRoom = null;
+  $('chatListWrap').classList.add('hidden'); $('roomListWrap').classList.add('hidden');
+  const v = $('chatViewer');
+  v.classList.remove('hidden');
+  v.innerHTML = '<div class="empty">Loading messages…</div>';
+  const { data, error } = await sb.rpc('admin_get_conversation_messages', { conv_id: id, limit_n: 200 });
+  if (error) { v.innerHTML = `<div class="err">Could not load messages: ${esc(error.message)}</div>`; return; }
+  const msgs = Array.isArray(data) ? data : [];
+  v.innerHTML = `
+    <div class="viewer-head">
+      <button class="btn sm" data-back>← Back</button>
+      <div class="t">DM conversation</div>
+      <button class="btn sm danger" data-delconv="${esc(id)}">Delete Entire Chat</button>
+    </div>
+    ${msgs.length ? msgs.map(m => `
+      <div class="msgv">
+        <div class="mh"><span class="who">${esc(m.sender_name)}${m.sender_username ? ' @' + esc(m.sender_username) : ''}</span><span class="when">${esc(fmtTime(m.created_at))}</span>
+        <button class="btn sm danger-o del" data-delmsg="${esc(m.id)}">Delete</button></div>
+        <div class="bd">${renderMsgBody(m.body)}</div>
+      </div>`).join('') : '<div class="empty">No messages in this conversation.</div>'}`;
+}
+async function openRoom(id){
+  currentRoom = id; currentConv = null;
+  $('chatListWrap').classList.add('hidden'); $('roomListWrap').classList.add('hidden');
+  const v = $('chatViewer');
+  v.classList.remove('hidden');
+  v.innerHTML = '<div class="empty">Loading messages…</div>';
+  const { data, error } = await sb.rpc('admin_get_ghost_room_messages', { room_id: id });
+  if (error) { v.innerHTML = `<div class="err">Could not load messages: ${esc(error.message)}</div>`; return; }
+  const msgs = Array.isArray(data) ? data : [];
+  v.innerHTML = `
+    <div class="viewer-head">
+      <button class="btn sm" data-back>← Back</button>
+      <div class="t">Ghost Room messages</div>
+      <button class="btn sm danger" data-delroom2="${esc(id)}">Delete Entire Room</button>
+    </div>
+    ${msgs.length ? msgs.map(m => `
+      <div class="msgv">
+        <div class="mh"><span class="who">${esc(m.ghost_name || m.sender_name)} <span style="color:var(--muted);font-weight:400">(${esc(m.sender_name)})</span></span><span class="when">${esc(fmtTime(m.created_at))}</span>
+        <button class="btn sm danger-o del" data-delgmsg="${esc(m.id)}">Delete</button></div>
+        <div class="bd">${renderMsgBody(m.body)}</div>
+      </div>`).join('') : '<div class="empty">No messages in this room.</div>'}`;
+}
+$('tab-chats').addEventListener('click', async (e) => {
+  const oc = e.target.closest('[data-openconv]');
+  if (oc) { openConv(oc.dataset.openconv); return; }
+  const or = e.target.closest('[data-openroom]');
+  if (or) { openRoom(or.dataset.openroom); return; }
+  if (e.target.closest('[data-back]')) { closeViewer(); return; }
+  const dm = e.target.closest('[data-delmsg]');
+  if (dm) {
+    const ok = await confirmModal({ title: 'Delete this message?', body: 'The message will be permanently removed from the server for everyone.', confirmLabel: 'Delete message', danger: true });
+    if (ok === null) return;
+    const { error } = await sb.rpc('admin_delete_message', { msg_id: dm.dataset.delmsg });
+    if (error) { toast('Failed: ' + error.message); return; }
+    toast('Message deleted');
+    if (currentConv) openConv(currentConv);
+    loadConvs(); refreshStats(); loadAudit();
+    return;
+  }
+  const dgm = e.target.closest('[data-delgmsg]');
+  if (dgm) {
+    const ok = await confirmModal({ title: 'Delete this message?', body: 'The message will be permanently removed from the server for everyone.', confirmLabel: 'Delete message', danger: true });
+    if (ok === null) return;
+    const { error } = await sb.rpc('admin_delete_ghost_message', { msg_id: dgm.dataset.delgmsg });
+    if (error) { toast('Failed: ' + error.message); return; }
+    toast('Message deleted');
+    if (currentRoom) openRoom(currentRoom);
+    loadRooms(); loadAudit();
+    return;
+  }
+  const dc = e.target.closest('[data-delconv]');
+  if (dc) {
+    const ok = await confirmModal({ title: 'Delete entire conversation?', body: 'All messages in this DM will be permanently removed from the server. This cannot be undone.', confirmLabel: 'Delete chat', danger: true });
+    if (ok === null) return;
+    const { error } = await sb.rpc('admin_delete_conversation', { conv_id: dc.dataset.delconv });
+    if (error) { toast('Failed: ' + error.message); return; }
+    toast('Conversation deleted');
+    closeViewer(); loadConvs(); refreshStats(); loadAudit();
+    return;
+  }
+  const dr = e.target.closest('[data-delroom]') || e.target.closest('[data-delroom2]');
+  if (dr) {
+    const id = dr.dataset.delroom || dr.dataset.delroom2;
+    const ok = await confirmModal({ title: 'Delete Ghost Room?', body: 'The room and all its messages will be permanently deleted. This cannot be undone.', confirmLabel: 'Delete room', danger: true });
+    if (ok === null) return;
+    const { error } = await sb.rpc('admin_delete_ghost_room', { room_id: id });
+    if (error) { toast('Failed: ' + error.message); return; }
+    toast('Room deleted');
+    closeViewer(); loadRooms(); refreshStats(); loadAudit();
+  }
+});
+
+/* ---------- ghost rooms list (inside Chats tab) ---------- */
+async function loadRooms(){
+  const { data, error } = await sb.rpc('admin_list_ghost_rooms');
+  if (error) { $('roomList').innerHTML = `<div class="err">Could not load rooms: ${esc(error.message)}</div>`; return; }
+  const rooms = Array.isArray(data) ? data : [];
+  if (!rooms.length) { $('roomList').innerHTML = '<div class="empty">No Ghost Rooms right now.</div>'; return; }
+  $('roomList').innerHTML = rooms.map(r => `
+    <div class="row clickable" data-openroom="${esc(r.id)}">
+      <div class="av">${esc(r.emoji || '👻')}</div>
+      <div class="main">
+        <div class="nm">${esc(r.name)}</div>
+        <div class="sub">Code <strong>${esc(r.code)}</strong> · ${r.is_private ? 'Private 🔒' : 'Public'} · ${esc(r.member_count)} members · ${esc(r.message_count)} messages · Created ${esc(fmtTime(r.created_at))}</div>
+      </div>
+      <button class="btn sm danger-o" data-delroom="${esc(r.id)}">Delete room</button>
+    </div>`).join('');
+}
+
+/* ---------- server files ---------- */
+let bucketFilter = 'all';
+const selectedFiles = new Set();
+$('bucketFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  bucketFilter = b.dataset.f;
+  document.querySelectorAll('#bucketFilters .chip').forEach(c => c.classList.toggle('on', c === b));
+  loadFiles();
+});
+function fileKey(f){ return f.bucket_id + '|' + f.name; }
+function syncFileSelBtn(){
+  const b = $('btnDeleteSelectedFiles');
+  b.disabled = selectedFiles.size === 0;
+  b.textContent = `Delete Selected (${selectedFiles.size})`;
+}
+async function loadFiles(){
+  const { data, error } = await sb.rpc('admin_list_storage_files', { bucket_filter: bucketFilter });
+  if (error) { $('fileList').innerHTML = `<div class="err">Could not load files: ${esc(error.message)}</div>`; return; }
+  const files = data && Array.isArray(data.files) ? data.files : [];
+  const totals = data && Array.isArray(data.totals) ? data.totals : [];
+  const used = totals.reduce((a, t) => a + (Number(t.total_bytes) || 0), 0);
+  $('filesTotal').textContent = `Total on server: ${humanBytes(used)}`;
+  if (!files.length) { $('fileList').innerHTML = '<div class="empty">No files in this bucket.</div>'; return; }
+  $('fileList').innerHTML = files.map(f => `
+    <div class="row">
+      <input type="checkbox" class="sel" data-selfile="${esc(fileKey(f))}" ${selectedFiles.has(fileKey(f)) ? 'checked' : ''}>
+      <div class="av">📄</div>
+      <div class="main">
+        <div class="nm">${esc(String(f.name).split('/').pop())}</div>
+        <div class="sub">${esc(f.name)}<br>${esc(humanBytes(f.size_bytes))} · ${esc(f.mime_type || 'unknown type')} · Uploaded ${esc(fmtTime(f.created_at))}${f.owner ? ' · Owner ' + esc(String(f.owner).slice(0, 8)) + '…' : ''}</div>
+        <div class="badges"><span class="bdg">${esc(f.bucket_id)}</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn sm" data-preview="${esc(f.bucket_id)}" data-name="${esc(f.name)}">Preview / Download</button>
+        <button class="btn sm danger-o" data-delfile="${esc(f.bucket_id)}" data-name="${esc(f.name)}">Delete</button>
+      </div>
+    </div>`).join('');
+}
+$('fileList').addEventListener('change', (e) => {
+  const c = e.target.closest('[data-selfile]'); if (!c) return;
+  if (c.checked) selectedFiles.add(c.dataset.selfile); else selectedFiles.delete(c.dataset.selfile);
+  syncFileSelBtn();
+});
+$('fileList').addEventListener('click', async (e) => {
+  const pv = e.target.closest('[data-preview]');
+  if (pv) {
+    const { data, error } = await sb.storage.from(pv.dataset.preview).createSignedUrl(pv.dataset.name, 120);
+    if (error || !data) { toast('Preview failed: ' + (error ? error.message : 'no URL')); return; }
+    window.open(data.signedUrl, '_blank', 'noopener');
+    return;
+  }
+  const df = e.target.closest('[data-delfile]');
+  if (df) {
+    const ok = await confirmModal({ title: 'Delete this file?', body: `<strong>${esc(df.dataset.name.split('/').pop())}</strong> will be permanently removed from server storage.`, confirmLabel: 'Delete file', danger: true });
+    if (ok === null) return;
+    await deleteFile(df.dataset.delfile, df.dataset.name);
+    loadFiles(); loadStorageMeter(); loadAudit();
+  }
+});
+async function deleteFile(bucket, name){
+  const { error: rmErr } = await sb.storage.from(bucket).remove([name]);
+  if (rmErr) { toast('Delete failed: ' + rmErr.message); return false; }
+  await sb.rpc('admin_delete_storage_file', { bucket, object_name: name }); /* audit log entry */
+  selectedFiles.delete(bucket + '|' + name);
+  return true;
+}
+$('btnDeleteSelectedFiles').onclick = async () => {
+  const keys = [...selectedFiles];
+  if (!keys.length) return;
+  const ok = await confirmModal({ title: `Delete ${keys.length} files?`, body: `The selected files will be permanently removed from server storage. This cannot be undone.`, confirmLabel: `Delete ${keys.length} files`, danger: true });
+  if (ok === null) return;
+  let done = 0;
+  for (const k of keys) {
+    const i = k.indexOf('|');
+    if (await deleteFile(k.slice(0, i), k.slice(i + 1))) done++;
+  }
+  toast(`Deleted ${done} of ${keys.length} files`);
+  syncFileSelBtn(); loadFiles(); loadStorageMeter(); loadAudit();
+};
 
 /* ---------- reports ---------- */
 let reportFilter = 'open';
@@ -424,32 +822,6 @@ async function resolveReport(id, status){
   loadReports(); refreshStats(); loadAudit();
 }
 
-/* ---------- ghost rooms ---------- */
-async function loadRooms(){
-  const { data, error } = await sb.rpc('admin_list_ghost_rooms');
-  if (error) { $('roomList').innerHTML = `<div class="err">Could not load rooms: ${esc(error.message)}</div>`; return; }
-  const rooms = Array.isArray(data) ? data : [];
-  if (!rooms.length) { $('roomList').innerHTML = '<div class="empty">No Ghost Rooms right now.</div>'; return; }
-  $('roomList').innerHTML = rooms.map(r => `
-    <div class="row">
-      <div class="av">${esc(r.emoji || '👻')}</div>
-      <div class="main">
-        <div class="nm">${esc(r.name)}</div>
-        <div class="sub">Code <strong>${esc(r.code)}</strong> · ${r.is_private ? 'Private 🔒' : 'Public'} · ${esc(r.member_count)} members · ${esc(r.message_count)} messages · Created ${esc(fmtTime(r.created_at))}</div>
-      </div>
-      <button class="btn sm danger" data-delroom="${esc(r.id)}" data-name="${esc(r.name)}">Delete room</button>
-    </div>`).join('');
-}
-$('roomList').addEventListener('click', async (e) => {
-  const b = e.target.closest('[data-delroom]'); if (!b) return;
-  const ok = await confirmModal({ title: 'Delete Ghost Room?', body: `Delete <strong>${esc(b.dataset.name)}</strong> and all its messages? This cannot be undone.`, confirmLabel: 'Delete room', danger: true });
-  if (ok === null) return;
-  const { error } = await sb.rpc('admin_delete_ghost_room', { room_id: b.dataset.delroom });
-  if (error) { toast('Failed: ' + error.message); return; }
-  toast('Room deleted');
-  loadRooms(); refreshStats(); loadAudit();
-});
-
 /* ---------- audit log ---------- */
 async function loadAudit(){
   const { data, error } = await sb.rpc('admin_list_audit_logs');
@@ -461,7 +833,7 @@ async function loadAudit(){
       <div class="av">📜</div>
       <div class="main">
         <div class="nm">${esc(l.action)}</div>
-        <div class="sub">${esc(l.admin_email)} · ${esc(l.target_type || '')} ${esc(l.target_id || '')} · ${esc(fmtTime(l.created_at))}${l.details && l.details.reason ? ' · Reason: ' + esc(l.details.reason) : ''}${l.details && l.details.name ? ' · ' + esc(l.details.name) : ''}</div>
+        <div class="sub">${esc(l.admin_email)} · ${esc(l.target_type || '')} ${esc(l.target_id || '')} · ${esc(fmtTime(l.created_at))}${l.details && l.details.reason ? ' · Reason: ' + esc(l.details.reason) : ''}${l.details && l.details.name ? ' · ' + esc(l.details.name) : ''}${l.details && l.details.display_name ? ' · ' + esc(l.details.display_name) : ''}${l.details && l.details.deleted ? ' · Deleted: ' + esc(l.details.deleted) : ''}</div>
       </div>
     </div>`).join('');
 }
