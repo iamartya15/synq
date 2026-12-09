@@ -264,8 +264,9 @@ a{color:var(--brand)}
 .kv:last-child{border-bottom:0}
 .kv .k{color:var(--muted)} .kv .v{font-weight:600;text-align:right;overflow-wrap:anywhere}
 /* menus & modals */
-.menu{position:absolute;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
-  box-shadow:var(--shadow);padding:6px;z-index:var(--z-menu);min-width:200px}
+.menu{position:fixed;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  box-shadow:var(--shadow);padding:6px;z-index:var(--z-menu);min-width:200px;max-width:calc(100vw - 24px);
+  max-height:calc(var(--vvh,100dvh) - 24px);overflow-y:auto;overscroll-behavior:contain}
 .menu button{display:flex;width:100%;text-align:left;padding:9px 12px;border-radius:var(--r-sm);font-size:var(--fs-sm);font-weight:600;gap:var(--sp-2);align-items:center}
 .menu button:hover{background:var(--surface-2)}
 .menu button.danger{color:var(--danger)}
@@ -645,10 +646,52 @@ function closeModal(){
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
 }
 let menuOutsideHandler = null;
+let openMenuState = null;
 function closeMenu(){
   $$('.menu').forEach(m => m.remove());
+  openMenuState = null;
   if (menuOutsideHandler){ document.removeEventListener('pointerdown', menuOutsideHandler); menuOutsideHandler = null; }
 }
+/* Position a floating menu fully inside the visual viewport: align to the
+   anchor's side (left-side triggers open rightwards, right-side triggers
+   open leftwards), prefer below, flip above when needed, and ALWAYS clamp
+   so no part of the menu can clip off any screen edge. */
+function positionMenu(m, anchorBtn){
+  const vv = window.visualViewport;
+  const vw = vv ? vv.width : window.innerWidth;
+  const vh = vv ? vv.height : window.innerHeight;
+  const r = anchorBtn.getBoundingClientRect();
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  let left = (r.left + r.width / 2 <= vw / 2) ? r.left : (r.right - mw);
+  left = Math.max(12, Math.min(left, vw - mw - 12));
+  let top = (r.bottom + 8 + mh <= vh) ? (r.bottom + 8) : (r.top - mh - 8);
+  top = Math.max(12, Math.min(top, Math.max(12, vh - mh - 12)));
+  m.style.left = left + 'px';
+  m.style.top = top + 'px';
+  m.style.right = 'auto';
+}
+/* When the viewport changes (keyboard opens/closes, rotation, window
+   resize), never leave a menu frozen mid-screen: once the viewport
+   settles, re-anchor it to its button — or close it if the button is
+   gone. Scrolling a chat list closes it outright. */
+let menuSettleTimer = null;
+function onMenuViewportChange(){
+  if (!openMenuState) return;
+  clearTimeout(menuSettleTimer);
+  menuSettleTimer = setTimeout(() => {
+    if (!openMenuState) return;
+    const { m, anchor } = openMenuState;
+    if (!document.contains(m) || !document.contains(anchor) || anchor.getBoundingClientRect().width === 0) closeMenu();
+    else positionMenu(m, anchor);
+  }, 220);
+}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', onMenuViewportChange);
+window.addEventListener('resize', onMenuViewportChange);
+document.addEventListener('scroll', e => {
+  if (!openMenuState) return;
+  const t = e.target;
+  if (t && t.classList && (t.classList.contains('msgs') || t.classList.contains('list-scroll') || t.classList.contains('main-scroll'))) closeMenu();
+}, true);
 function openMenu(anchorBtn, items){
   closeMenu();
   const m = document.createElement('div');
@@ -662,10 +705,8 @@ function openMenu(anchorBtn, items){
     m.appendChild(b);
   });
   document.body.appendChild(m);
-  const r = anchorBtn.getBoundingClientRect();
-  if (r.bottom + 6 + m.offsetHeight > window.innerHeight) m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
-  else m.style.top = (r.bottom + 6) + 'px';
-  m.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+  openMenuState = { m, anchor: anchorBtn };
+  positionMenu(m, anchorBtn);
   /* Track ONE outside-click handler per open menu. The old code leaked the
      first menu's handler, which then killed any submenu (More >) on
      pointerdown — before its items could ever receive a click. */
@@ -3003,6 +3044,7 @@ function contactModal(p){
 
 /* ================= navigation ================= */
 function goView(view){
+  closeMenu();
   teardownTyping();
   S.view = view;
   if (view === 'settings') S.settingsPage = null;
@@ -3012,6 +3054,7 @@ function goView(view){
   renderAll();
 }
 function goBack(){
+  closeMenu();
   teardownTyping();
   if (S.view === 'chats') S.openConvId = null;
   if (S.view === 'ghost'){ S.openRoomId = null; S.roomMessages = []; }
