@@ -588,11 +588,28 @@ function playWhoosh(){
 document.addEventListener('pointerdown', ()=> playWhoosh());
 
 /* ================= toast ================= */
+function dismissToast(t){
+  if (!t || !t.isConnected) return;
+  t.style.opacity = '0'; t.style.transition = 'opacity .3s';
+  setTimeout(() => t.remove(), 320);
+}
 function toast(msg){
+  const root = $('#toastRoot'); if (!root) return;
+  /* Never stack duplicates: if the same message is already on screen, just
+     reset its timer. And never show more than 2 pills at once. */
+  const dup = [...root.querySelectorAll('.toast')].find(t => t.textContent === msg);
+  if (dup) {
+    if (dup._toastTimer) clearTimeout(dup._toastTimer);
+    dup.style.opacity = '1';
+    dup._toastTimer = setTimeout(() => dismissToast(dup), 3400);
+    return;
+  }
+  const all = root.querySelectorAll('.toast');
+  for (let i = 0; i <= all.length - 2; i++) all[i].remove();
   const t = document.createElement('div');
   t.className = 'toast'; t.textContent = msg;
-  $('#toastRoot').appendChild(t);
-  setTimeout(()=>{ t.style.opacity='0'; t.style.transition='opacity .3s'; setTimeout(()=>t.remove(), 320); }, 3400);
+  root.appendChild(t);
+  t._toastTimer = setTimeout(() => dismissToast(t), 3400);
 }
 
 /* ================= global state ================= */
@@ -1585,12 +1602,12 @@ function notifyTyping(){
 async function loadRooms(){
   const uid = me();
   const { data: myRows, error } = await sb.from('ghost_members')
-    .select('room_id, ghost_name, ghost_emoji, ghost_rooms(id, code, name, emoji, is_private, host_id, expires_at, created_at)')
+    .select('room_id, ghost_name, ghost_emoji, ghost_rooms(id, code, name, emoji, is_private, host_id, expires_at, created_at, description, is_official, requires_verified_email, gender_lock)')
     .eq('user_id', uid);
   if (error) console.error('loadRooms', error);
   S.rooms = (myRows || []).map(r => ({ ...r.ghost_rooms, myGhostName: r.ghost_name, myGhostEmoji: r.ghost_emoji })).filter(r => r.id);
   const { data: pubs } = await sb.from('ghost_rooms')
-    .select('id, code, name, emoji, is_private, host_id, expires_at, created_at')
+    .select('id, code, name, emoji, is_private, host_id, expires_at, created_at, description, is_official, requires_verified_email, gender_lock')
     .eq('is_private', false).order('created_at', { ascending: false }).limit(30);
   S.publicRooms = (pubs || []).filter(r => !S.rooms.some(m => m.id === r.id));
 }
@@ -1618,24 +1635,83 @@ async function sendGhostMessage(){
   await persistGhostMessage(temp);
 }
 async function persistGhostMessage(temp){
-  const { data, error } = await sb.from('ghost_messages')
-    .insert({ id: temp.id, room_id: temp.room_id, sender_id: me(), sender_name: temp.sender_name, body: temp.body })
-    .select().single();
+  const { data, error } = await sb.rpc('send_ghost_message', {
+    p_id: temp.id, p_room_id: temp.room_id, p_body: temp.body, p_sender_name: temp.sender_name
+  });
   if (error){
-    if (error.code === '23505'){
-      const { data: row } = await sb.from('ghost_messages').select('*').eq('id', temp.id).single();
-      if (row){ adoptGhostMessage(row); return; }
+    const emsg = error.message || '';
+    /* Membership row missing (e.g. the room was opened from a stale list):
+       auto-join once, when the room allows it, then resend. */
+    if (/not a room member/i.test(emsg) && !temp._rejoinTried){
+      temp._rejoinTried = true;
+      const room = openRoomById(temp.room_id) || S.publicRooms.find(r => r.id === temp.room_id);
+      if (room && room.code){
+        const gid = ghostIdentity();
+        const { error: jerr } = await sb.rpc('join_ghost_room', {
+          p_code: room.code, p_password: null, p_ghost_name: gid.name, p_ghost_emoji: gid.emoji
+        });
+        if (!jerr){ await loadRooms(); await persistGhostMessage(temp); return; }
+        if (/verified|restricted/i.test(jerr.message || '')){
+          removeGhostDom(temp.id);
+          toast(jerr.message);
+          return;
+        }
+      }
     }
+    if (/verified Email to join/i.test(emsg)){ removeGhostDom(temp.id); toast('Sign in with Email/Google for this room'); return; }
+    if (/Access restricted/i.test(emsg)){ removeGhostDom(temp.id); toast(emsg); return; }
+    if (/banned/i.test(emsg)){ removeGhostDom(temp.id); toast('This account cannot send messages.'); return; }
     temp._pending = false; temp._failed = true;
     replaceGhostDom(temp);
     toast('Message failed to send — tap it to retry');
     return;
   }
-  adoptGhostMessage(data);
+  const res = data || {};
+  if (res.status === 'sent' && res.message){
+    adoptGhostMessage(res.message);
+    maybeTriggerRoomBot(res.message);
+    return;
+  }
+  /* Moderation blocked the message: drop the optimistic bubble and say why. */
+  removeGhostDom(temp.id);
+  if (res.status === 'warned'){
+    toast('⚠️ Warning (1/1): Please avoid abusive or offensive language in SynQ rooms. Repeating this will mute you.');
+  } else if (res.status === 'muted_now'){
+    toast('⚠️ Warning (1/1): Please avoid abusive or offensive language in SynQ rooms. You repeated it, so you are now muted in Ghost Rooms.');
+  } else if (res.status === 'muted'){
+    toast('You are muted in Ghost Rooms and cannot send messages.');
+  } else {
+    toast('Message could not be sent.');
+  }
+}
+function maybeTriggerRoomBot(row){
+  const room = openRoomById(row.room_id) || S.publicRooms.find(r => r.id === row.room_id);
+  if (!room || !room.is_official) return;
+  (async () => {
+    try {
+      const { data: sess } = await sb.auth.getSession();
+      const token = sess && sess.session ? sess.session.access_token : '';
+      if (!token) return;
+      await fetch('/api/room-bot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ room_id: row.room_id, message_id: row.id })
+      });
+    } catch (e) { /* bots are best-effort; the chat itself never depends on them */ }
+  })();
 }
 async function deleteGhostMessage(id){
   const m = S.roomMessages.find(x => x.id === id);
-  if (!m || m.sender_id !== me()) return;
+  if (!m) return;
+  if (m.sender_id !== me()){
+    /* Admin moderation: delete anyone's message via the gated admin RPC. */
+    if (!isAdminUser()) return;
+    const { error } = await sb.rpc('admin_delete_ghost_message', { msg_id: id });
+    if (error){ console.error(error); toast('Could not delete that message'); return; }
+    removeGhostDom(id);
+    toast('Message deleted');
+    return;
+  }
   const { error } = await sb.from('ghost_messages').delete().eq('id', id);
   if (error){ console.error(error); toast('Could not delete that message'); return; }
   removeGhostDom(id);
@@ -1655,19 +1731,7 @@ async function retryGhostMessage(id){
   const temp = S.roomMessages.find(m => m.id === id);
   if (!temp || !temp._failed) return;
   temp._failed = false; temp._pending = true; replaceGhostDom(temp);
-  const { data, error } = await sb.from('ghost_messages')
-    .insert({ id: temp.id, room_id: temp.room_id, sender_id: me(), sender_name: temp.sender_name, body: temp.body })
-    .select().single();
-  if (error){
-    if (error.code === '23505'){
-      const { data: row } = await sb.from('ghost_messages').select('*').eq('id', temp.id).single();
-      if (row){ adoptGhostMessage(row); return; }
-    }
-    temp._pending = false; temp._failed = true; replaceGhostDom(temp);
-    toast('Message failed to send — tap it to retry');
-    return;
-  }
-  adoptGhostMessage(data);
+  await persistGhostMessage(temp);
 }
 async function doCreateRoom(){
   const name = ($('#roomName') ? $('#roomName').value.trim() : '');
@@ -1721,14 +1785,48 @@ async function doJoinRoom(){
   toast('Welcome to the room 👻');
   openRoom(data);
 }
+function genderLabel(g){ return g === 'male' ? 'Male' : g === 'female' ? 'Female' : 'Other'; }
+function openGenderModal(roomId){
+  openModal(`
+    <h3>One quick step</h3>
+    <p class="small muted" style="line-height:1.6">Select your gender to verify access (this is locked to your account and cannot be changed later).</p>
+    <div class="mrow" style="justify-content:flex-start;gap:8px">
+      <button class="btn" data-act="gender-pick" data-gender="male">Male</button>
+      <button class="btn" data-act="gender-pick" data-gender="female">Female</button>
+      <button class="btn" data-act="gender-pick" data-gender="other">Other</button>
+    </div>
+    <div class="mrow"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" id="genderSaveBtn" data-act="gender-save" data-room="${roomId || ''}" data-gender="" disabled>Save & continue</button></div>`);
+}
 async function joinPublicRoom(roomId){
   const room = S.publicRooms.find(r => r.id === roomId);
   if (!room) return;
+  /* Verified / gender-locked rooms: guide the user before hitting the DB,
+     which enforces the same rules again server-side. Admin bypasses. */
+  if ((room.requires_verified_email || room.gender_lock) && !isAdminUser()){
+    if (!S.profile || S.profile.is_guest){
+      openModal(`
+        <h3>Verified account needed</h3>
+        <p class="small muted" style="line-height:1.6">This room requires a verified Email or Google login. Guest accounts cannot enter.</p>
+        <div class="mrow"><button class="btn" data-act="modal-close">Not now</button><button class="btn primary" data-act="goto-account">Go to Account / Sign in</button></div>`);
+      return;
+    }
+    if (room.gender_lock && !S.profile.gender){ openGenderModal(roomId); return; }
+    if (room.gender_lock && S.profile.gender !== room.gender_lock){
+      toast(`Access restricted to verified ${genderLabel(room.gender_lock)} accounts`);
+      return;
+    }
+  }
   const gid = ghostIdentity();
   const { data, error } = await sb.rpc('join_ghost_room', {
     p_code: room.code, p_password: null, p_ghost_name: gid.name, p_ghost_emoji: gid.emoji
   });
-  if (error){ toast('Could not join that room'); return; }
+  if (error){
+    const msg = error.message || '';
+    if (/verified Email to join/i.test(msg)){ toast('This room requires a verified Email or Google login'); return; }
+    if (/Access restricted/i.test(msg)){ toast(msg); return; }
+    toast('Could not join that room');
+    return;
+  }
   await loadRooms();
   openRoom(data);
 }
@@ -1743,8 +1841,8 @@ async function leaveRoom(){
   toast('You left the room');
 }
 async function deleteRoom(roomId){
-  const { error } = await sb.from('ghost_rooms').delete().eq('id', roomId);
-  if (error){ toast('Could not delete the room'); return; }
+  const { error } = await sb.rpc('delete_own_ghost_room', { p_room_id: roomId });
+  if (error){ console.error(error); toast('Could not delete the room'); return; }
   if (S.openRoomId === roomId){ S.openRoomId = null; S.roomMessages = []; }
   await loadRooms();
   renderAll();
@@ -1753,7 +1851,17 @@ async function deleteRoom(roomId){
 
 /* ================= realtime ================= */
 const debouncedLoadConvs = debounce(async ()=>{ await loadConversations(); renderNav(); renderList(); }, 400);
-const debouncedLoadRooms = debounce(async ()=>{ await loadRooms(); if (S.view === 'ghost'){ renderList(); } }, 400);
+const debouncedLoadRooms = debounce(async ()=>{
+  await loadRooms();
+  /* If the room I am currently in was deleted by its creator or the admin,
+     close it cleanly instead of leaving a dead chat on screen. */
+  if (S.openRoomId && !S.rooms.some(r => r.id === S.openRoomId)){
+    S.openRoomId = null; S.roomMessages = [];
+    if (S.view === 'ghost'){ renderAll(); toast('This room was deleted'); }
+    return;
+  }
+  if (S.view === 'ghost'){ renderList(); }
+}, 400);
 function teardownRealtime(){
   if (S.roomPollTimer){ clearInterval(S.roomPollTimer); S.roomPollTimer = null; }
   (S.channels || []).forEach(c => { try { sb.removeChannel(c); } catch(e) {} });
@@ -2057,14 +2165,25 @@ function ghostListHtml(){
     </div>`;
 }
 function roomItemHtml(r, mine){
+  const badges = [];
+  if (r.is_official) badges.push('<span class="badge reg">Official</span>');
+  if (r.gender_lock) badges.push(`<span class="badge guest">Verified Email · ${r.gender_lock === 'male' ? 'Male' : r.gender_lock === 'female' ? 'Female' : 'Other'} only</span>`);
+  else if (r.requires_verified_email) badges.push('<span class="badge guest">Verified Email</span>');
+  const preview = r.description
+    ? esc(r.description)
+    : (mine ? 'Code: ' + esc(r.code) : 'Public room · tap to join');
   return `
   <div class="conv-item ${r.id === S.openRoomId ? 'on' : ''}" data-act="${mine ? 'open-room' : 'join-public'}" data-id="${r.id}" role="button" tabindex="0">
     <div class="avatar" style="width:48px;height:48px;font-size:22px">${esc(r.emoji || '👻')}</div>
     <div class="conv-meta">
       <div class="conv-top"><span class="conv-name">${esc(r.name)}</span>${r.is_private ? '<span title="Private room">🔒</span>' : ''}</div>
-      <div class="conv-preview">${mine ? 'Code: ' + esc(r.code) : 'Public room · tap to join'}</div>
+      <div class="conv-preview">${preview}</div>
+      ${badges.length ? `<div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap">${badges.join('')}</div>` : ''}
     </div>
   </div>`;
+}
+function isAdminUser(){
+  return !!(S.user && (S.user.email || '').toLowerCase() === 'amartyakushwaha30@gmail.com');
 }
 function settingsListHtml(){
   const p = S.profile || {};
@@ -2277,9 +2396,10 @@ function roomMessagesHtml(){
 }
 function ghostRowHtml(m){
   const mine = m.sender_id === me();
+  const canMenu = !m._pending && (mine || isAdminUser());
   const act = m._failed
     ? `data-act="retry-gmsg" data-id="${m.id}" role="button" title="Tap to retry"`
-    : (mine && !m._pending ? `data-act="gmsg-menu" data-id="${m.id}" role="button" title="Message options — tap for menu"` : '');
+    : (canMenu ? `data-act="gmsg-menu" data-id="${m.id}" role="button" title="Message options — tap for menu"` : '');
   return `
   <div class="msg-row ${mine ? 'me' : ''}" data-day="${esc(dayLabel(m.created_at))}">
     <div class="bubble ${mine ? 'me' : 'them'} ${m._pending ? 'pending' : ''}" data-gmid="${m.id}" ${act}>
@@ -2403,6 +2523,11 @@ function mdLite(src){
   let s = esc(String(src || ''));
   const blocks = [];
   s = s.replace(/```[a-z]*\n?([\s\S]*?)```/g, (m, c) => { blocks.push(c); return '\u0001' + (blocks.length - 1) + '\u0001'; });
+  /* Markdown links and bare URLs -> safe clickable anchors (http/https only). */
+  s = s.replace(/\[([^\]\n]{1,80})\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) =>
+    '<a href="' + u.replace(/&amp;/g, '&') + '" target="_blank" rel="noopener noreferrer">' + t + '</a>');
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, u) =>
+    pre + '<a href="' + u.replace(/&amp;/g, '&') + '" target="_blank" rel="noopener noreferrer">' + u + '</a>');
   s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|\W)\*([^*\n]+)\*/g, '$1<em>$2</em>');
@@ -2462,17 +2587,56 @@ async function sendAi(){
   try {
     const history = S.aiMsgs.filter(m => !m._thinking).slice(-9, -1)
       .map(m => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.body }));
-    const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    const ctl = new AbortController();
+    const killer = setTimeout(() => ctl.abort(), 70000);
+    const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
       body: JSON.stringify({ prompt: body, history, ...(file ? { fileUrl: file.signedUrl, fileMime: file.mime, fileName: file.name } : {}) }) });
-    const j = await r.json().catch(() => ({}));
-    if (j.error === 'AI_NOT_CONFIGURED')
-      thinking.body = 'AI is not switched on yet. The site owner needs to add the NVIDIA_API_KEY in Vercel → Settings → Environment Variables and redeploy (one step — see AI_SETUP.md in the project).';
-    else if (j.error === 'FILE_FETCH_FAILED')
-      thinking.body = 'I could not fetch that attachment in time — please attach it again and resend.';
-    else if (j.error)
-      thinking.body = 'The assistant could not answer just now. Please try again in a moment.';
-    else
-      thinking.body = j.text || 'I could not generate a reply just now — please try again.';
+    const ctype = r.headers.get('content-type') || '';
+    if (ctype.includes('text/event-stream') && r.body && r.body.getReader) {
+      /* Streaming: paint tokens into the bubble as they arrive. */
+      const reader = r.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '', acc = '', streamErr = '', lastPaint = 0;
+      const paint = () => {
+        thinking.body = acc;
+        if (S.view === 'ai'){ renderMain(); scrollMsgsToBottom(); }
+      };
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n\n')) >= 0) {
+          const rawEvent = buf.slice(0, idx); buf = buf.slice(idx + 2);
+          for (const line of rawEvent.split('\n')) {
+            const t = line.trim();
+            if (!t.startsWith('data:')) continue;
+            try {
+              const j = JSON.parse(t.slice(5).trim());
+              if (typeof j.t === 'string') acc += j.t;
+              if (j.error) streamErr = j.error;
+            } catch (e) { /* ignore partial events */ }
+          }
+        }
+        const now = Date.now();
+        if (acc && now - lastPaint > 120) { lastPaint = now; paint(); }
+      }
+      clearTimeout(killer);
+      if (acc) thinking.body = acc;
+      else if (streamErr) thinking.body = 'The assistant could not answer just now. Please try again in a moment.';
+      else thinking.body = 'I could not generate a reply just now — please try again.';
+    } else {
+      const j = await r.json().catch(() => ({}));
+      clearTimeout(killer);
+      if (j.error === 'AI_NOT_CONFIGURED')
+        thinking.body = 'AI is not switched on yet. The site owner needs to add the NVIDIA_API_KEY in Vercel → Settings → Environment Variables and redeploy (one step — see AI_SETUP.md in the project).';
+      else if (j.error === 'FILE_FETCH_FAILED')
+        thinking.body = 'I could not fetch that attachment in time — please attach it again and resend.';
+      else if (j.error)
+        thinking.body = 'The assistant could not answer just now. Please try again in a moment.';
+      else
+        thinking.body = j.text || 'I could not generate a reply just now — please try again.';
+    }
   } catch(e) {
     thinking.body = 'Network trouble reaching the assistant — check your connection and try again.';
   }
@@ -3285,10 +3449,31 @@ document.addEventListener('click', async e => {
         { label: 'Edit Room Identity', fn: () => openModal(identityModalHtml()) },
         { label: 'Leave room', danger: true, fn: () => leaveRoom() },
       ];
-      if (room && room.host_id === me()) items.push({ label: 'Delete room', danger: true, fn: () => deleteRoom(room.id) });
+      if (room && (room.host_id === me() || isAdminUser())) items.push({ label: 'Delete room', danger: true, fn: () => openModal(`
+            <h3>Delete this room?</h3>
+            <p class="small muted" style="line-height:1.6">The room and all its messages will be deleted for everyone. This cannot be undone.</p>
+            <div class="mrow"><button class="btn" data-act="modal-close">Cancel</button><button class="btn danger" data-act="del-room-confirm" data-id="${room.id}">Delete room</button></div>`) });
       openMenu(el, items);
       break; }
     case 'contact-dm': closeModal(); startDm(el.dataset.id); break;
+    case 'del-room-confirm': { const rid = el.dataset.id; closeModal(); deleteRoom(rid); break; }
+    case 'gender-pick': {
+      const g = el.dataset.gender;
+      document.querySelectorAll('[data-act="gender-pick"]').forEach(b => b.classList.toggle('primary', b.dataset.gender === g));
+      const save = $('#genderSaveBtn'); if (save){ save.disabled = false; save.dataset.gender = g; }
+      break; }
+    case 'gender-save': {
+      const g = el.dataset.gender; const rid = el.dataset.room;
+      if (!g) break;
+      el.disabled = true; el.textContent = 'Saving…';
+      const { error } = await sb.from('profiles').update({ gender: g }).eq('id', me());
+      if (error){ console.error(error); el.disabled = false; el.textContent = 'Save & continue'; toast('Could not save your gender — try again'); break; }
+      if (S.profile) S.profile.gender = g;
+      closeModal();
+      toast('Gender saved — it is now locked to your account');
+      if (rid) joinPublicRoom(rid);
+      break; }
+    case 'goto-account': closeModal(); S.view = 'settings'; S.mainOpen = true; renderAll(); break;
     case 'modal-close': closeModal(); break;
     case 'retry-msg': retryMessage(el.dataset.id); break;
     case 'retry-gmsg': retryGhostMessage(el.dataset.id); break;

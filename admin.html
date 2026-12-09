@@ -264,6 +264,10 @@ input[type="checkbox"].sel{width:18px;height:18px;accent-color:var(--brand);flex
     <div class="panel">
       <div id="auditList"><div class="empty">Loading audit log…</div></div>
     </div>
+    <div class="panel">
+      <h3 style="margin:0 0 10px">Ghost Room Moderation (auto)</h3>
+      <div id="modList"><div class="empty">Loading moderation events…</div></div>
+    </div>
   </section>
 </div>
 
@@ -955,6 +959,7 @@ async function resolveReport(id, status){
 
 /* ---------- audit log ---------- */
 async function loadAudit(){
+  loadModeration();
   const { data, error } = await sb.rpc('admin_list_audit_logs');
   if (error) { $('auditList').innerHTML = `<div class="err">Could not load audit log: ${esc(error.message)}</div>`; return; }
   const logs = Array.isArray(data) ? data : [];
@@ -965,6 +970,23 @@ async function loadAudit(){
       <div class="main">
         <div class="nm">${esc(l.action)}</div>
         <div class="sub">${esc(l.admin_email)} · ${esc(l.target_type || '')} ${esc(l.target_id || '')} · ${esc(fmtTime(l.created_at))}${l.details && l.details.reason ? ' · Reason: ' + esc(l.details.reason) : ''}${l.details && l.details.name ? ' · ' + esc(l.details.name) : ''}${l.details && l.details.display_name ? ' · ' + esc(l.details.display_name) : ''}${l.details && l.details.deleted ? ' · Deleted: ' + esc(l.details.deleted) : ''}</div>
+      </div>
+    </div>`).join('');
+}
+
+/* ---------- ghost moderation events (warnings / auto-mutes) ---------- */
+async function loadModeration(){
+  const box = $('modList'); if (!box) return;
+  const { data, error } = await sb.rpc('admin_list_moderation_logs');
+  if (error) { box.innerHTML = `<div class="err">Could not load moderation events: ${esc(error.message)}</div>`; return; }
+  const logs = Array.isArray(data) ? data : [];
+  if (!logs.length) { box.innerHTML = '<div class="empty">No warnings or mutes yet.</div>'; return; }
+  box.innerHTML = logs.map(l => `
+    <div class="row">
+      <div class="av">${l.action === 'muted' ? '🔇' : '⚠️'}</div>
+      <div class="main">
+        <div class="nm">${l.action === 'muted' ? 'Auto-muted' : 'Warning (1/1)'} — ${esc(l.display_name || 'Unknown')}${l.username ? ' @' + esc(l.username) : ''}</div>
+        <div class="sub">${esc(l.room_name || '')} · ${esc(fmtTime(l.created_at))}${l.body_sample ? ' · “' + esc(l.body_sample) + '”' : ''}</div>
       </div>
     </div>`).join('');
 }

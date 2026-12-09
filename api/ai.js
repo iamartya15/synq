@@ -97,18 +97,97 @@ function extractPdfText(buf) {
   return parts.join('\n').replace(/[ \t]{2,}/g, ' ').trim();
 }
 
+const SYSTEM_PROMPT = [
+  'You are SynQ AI, the friendly assistant inside the SynQ messaging app in India.',
+  '',
+  'LANGUAGE — this is your most important skill:',
+  '- You fluently understand Hinglish (Hindi written in Roman letters, e.g. "ky horha" = "kya ho raha hai", "ye dhund doge" = "will you find this for me", "kya h ye", "batao", "sahi h", "acha", "mtlb", "krdo", "chahiye"), Hindi in Devanagari, and English, including casual chat spelling, typos and shorthand. Interpret the intent, never the literal spelling.',
+  '- ALWAYS reply in the same language and script the user used: Hinglish in -> natural friendly Hinglish out (Roman letters, like a friend texting). Hindi (Devanagari) in -> Hindi out. English in -> English out. Mixed input -> match the dominant style.',
+  '- NEVER say a phrase "isn\'t something I recognize", never claim you cannot understand casual language, and never add disclaimers about editing or removing things from an image unless the user actually asked you to edit it.',
+  '',
+  'STYLE:',
+  '- Crisp, direct and genuinely helpful. No robotic filler, no long preambles. Simple markdown is fine (bold, short lists, links).',
+  '- For greetings and small talk ("ky horha", "kya haal hai", "what\'s up"), reply like a friendly person and lightly ask what they need.',
+  '',
+  'IMAGES AND PRODUCT HUNTING:',
+  '- When an image is attached, first identify what it actually shows (product, brand, model, visible price, text) and answer the user\'s real intent about it.',
+  '- If the user asks you to find something from an image ("ye dhund doge", "ye kahan milega", "find this", "buy link do"), name the exact product as precisely as you can and give ready-to-open search links built from that product name (URL-encoded), as markdown links, for example:',
+  '  [Search on Amazon](https://www.amazon.in/s?k=PRODUCT+NAME), [Search on Flipkart](https://www.flipkart.com/search?q=PRODUCT+NAME), [Search on Myntra](https://www.myntra.com/PRODUCT-NAME) (only for fashion), [Google Shopping](https://www.google.com/search?tbm=shop&q=PRODUCT+NAME).',
+  '  Mention any price, brand or details visible in the image. If the exact model is unclear, say what it looks like and still give the closest search links.',
+  '- For documents, answer from the document content that was shared with you.',
+].join('\n');
+
 async function callNvidia(key, model, messages) {
-  const r = await fetch(NVIDIA_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-    body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 2048 }),
-  });
-  if (!r.ok) {
-    const t = await r.text().catch(() => '');
-    throw new Error('NVIDIA ' + r.status + ': ' + t.slice(0, 300));
-  }
-  const j = await r.json();
-  return (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const r = await fetch(NVIDIA_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 2048 }),
+      signal: ctl.signal,
+    });
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      throw new Error('NVIDIA ' + r.status + ': ' + t.slice(0, 300));
+    }
+    const j = await r.json();
+    return (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+  } finally { clearTimeout(timer); }
+}
+
+/* Stream NVIDIA tokens to the client as SSE: data: {"t":"..."}\n\n per
+   delta, then data: {"done":true}. If the upstream fails before the first
+   token, a single data: {"error":"AI_UPSTREAM_FAILED"} event is sent so the
+   client can show its normal fallback message. */
+async function streamNvidia(key, model, messages, res) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60000);
+  let wrote = false;
+  try {
+    const r = await fetch(NVIDIA_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 2048, stream: true }),
+      signal: ctl.signal,
+    });
+    if (!r.ok || !r.body) throw new Error('NVIDIA stream ' + r.status);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const rawEvent = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        for (const line of rawEvent.split('\n')) {
+          const t = line.trim();
+          if (!t.startsWith('data:')) continue;
+          const payload = t.slice(5).trim();
+          if (payload === '[DONE]') continue;
+          try {
+            const j = JSON.parse(payload);
+            const delta = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+            if (delta) { wrote = true; res.write('data: ' + JSON.stringify({ t: delta }) + '\n\n'); }
+          } catch (e) { /* partial JSON line — ignore */ }
+        }
+      }
+    }
+    res.write('data: ' + JSON.stringify({ done: true }) + '\n\n');
+    res.end();
+    return true;
+  } catch (e) {
+    clearTimeout(timer);
+    if (!wrote && !res.headersSent) return false; /* caller falls back to JSON */
+    try { res.write('data: ' + JSON.stringify({ error: 'AI_UPSTREAM_FAILED' }) + '\n\n'); res.end(); } catch (e2) {}
+    return true;
+  } finally { clearTimeout(timer); }
 }
 
 async function callGemini(key, prompt, image) {
@@ -181,7 +260,7 @@ module.exports = async (req, res) => {
     if (nvKey) {
       const model = image ? VISION_MODEL : TEXT_MODEL;
       const messages = [
-        { role: 'system', content: 'You are SynQ AI, the friendly assistant inside the SynQ messaging app. Answer clearly and concisely. You may use simple markdown (bold, lists, code blocks).' },
+        { role: 'system', content: SYSTEM_PROMPT },
         ...history.map(h => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content || '').slice(0, 4000) })),
       ];
       if (image) {
@@ -192,11 +271,18 @@ module.exports = async (req, res) => {
       } else {
         messages.push({ role: 'user', content: userText });
       }
+      /* Streaming by default: first token reaches the user in ~1-2s instead
+         of waiting for the full completion. Clients that ask for
+         stream:false (or a failed stream start) get the classic JSON. */
+      if (body.stream !== false) {
+        const streamed = await streamNvidia(nvKey, model, messages, res);
+        if (streamed) return;
+      }
       const text = await callNvidia(nvKey, model, messages);
       return send(res, 200, { text: text || 'I could not generate a reply just now — please try again.' });
     }
     const full = history.map(h => (h.role === 'assistant' ? 'Assistant: ' : 'User: ') + String(h.content || '')).join('\n');
-    const text = await callGemini(gemKey, (full ? full + '\n' : '') + 'User: ' + userText, image);
+    const text = await callGemini(gemKey, SYSTEM_PROMPT + '\n\n' + (full ? full + '\n' : '') + 'User: ' + userText, image);
     return send(res, 200, { text: text || 'I could not generate a reply just now — please try again.' });
   } catch (e) {
     return send(res, 200, { error: 'AI_UPSTREAM_FAILED', detail: String(e.message || e).slice(0, 300) });
