@@ -214,6 +214,9 @@ a{color:var(--brand)}
 .bubble.me{background:var(--grad);color:#fff;border-bottom-right-radius:6px}
 .bubble .sender{font-size:var(--fs-xs);font-weight:800;color:var(--brand);margin-bottom:2px}
 .bubble.me .sender{color:#d9f7f0}
+.bubble.me a{color:#ffffff;text-decoration:underline;font-weight:600}
+.bubble.them a{color:var(--brand);text-decoration:underline}
+[data-theme="dark"] .bubble.them a{color:#8ff5e2;text-decoration:underline}
 .bubble.pending{opacity:.65}
 .ticks{font-weight:800;letter-spacing:-2px}
 .ticks.read{color:#7ef0c9}
@@ -270,12 +273,12 @@ a{color:var(--brand)}
 .modal .mrow{display:flex;gap:var(--sp-2);margin-top:var(--sp-4)}
 .modal .mrow .btn{flex:1}
 /* toast */
-#toastRoot{position:fixed;left:50%;bottom:calc(var(--sp-5) + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:var(--z-toast);
+#toastRoot{position:fixed;left:50%;top:calc(var(--sp-4) + env(safe-area-inset-top));transform:translateX(-50%);z-index:var(--z-toast);
   display:flex;flex-direction:column;gap:var(--sp-2);align-items:center;pointer-events:none;width:max-content;max-width:92vw}
 .toast{background:#0b1f1b;color:#eafffa;padding:11px 18px;border-radius:var(--r-full);font-size:var(--fs-sm);font-weight:600;
   box-shadow:var(--shadow-lg);animation:toastIn .25s var(--ease);text-align:center}
 [data-theme="dark"] .toast{background:#e8f5f1;color:#0b1f1b}
-@keyframes toastIn{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+@keyframes toastIn{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
 /* bottom nav (mobile) */
 #bottomNav{display:none}
 .switch{position:relative;width:48px;height:27px;flex:none}
@@ -427,6 +430,9 @@ mark.hl{background:#ffe066;color:#111;border-radius:3px;padding:0 1px}
 .invite-card{border:1.5px dashed var(--accent);border-radius:14px;padding:14px;text-align:center;margin:0 4px}
 .chip-btn{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 13px;font-weight:600;font-size:var(--fs-sm);cursor:pointer;margin:2px}
 .chip-btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.chip-btn.saving{opacity:.65;pointer-events:none}
+.chip-btn.saving::before{content:"";width:12px;height:12px;flex:none;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:chipSpin .7s linear infinite}
+@keyframes chipSpin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -633,7 +639,11 @@ function closeModal(){
   $('#modalRoot').innerHTML = '';
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
 }
-function closeMenu(){ $$('.menu').forEach(m => m.remove()); }
+let menuOutsideHandler = null;
+function closeMenu(){
+  $$('.menu').forEach(m => m.remove());
+  if (menuOutsideHandler){ document.removeEventListener('pointerdown', menuOutsideHandler); menuOutsideHandler = null; }
+}
 function openMenu(anchorBtn, items){
   closeMenu();
   const m = document.createElement('div');
@@ -651,9 +661,12 @@ function openMenu(anchorBtn, items){
   if (r.bottom + 6 + m.offsetHeight > window.innerHeight) m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
   else m.style.top = (r.bottom + 6) + 'px';
   m.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
-  setTimeout(()=> document.addEventListener('pointerdown', function h(e){
-    if (!m.contains(e.target)){ closeMenu(); document.removeEventListener('pointerdown', h); }
-  }), 0);
+  /* Track ONE outside-click handler per open menu. The old code leaked the
+     first menu's handler, which then killed any submenu (More >) on
+     pointerdown — before its items could ever receive a click. */
+  const h = e => { if (!m.contains(e.target)) closeMenu(); };
+  menuOutsideHandler = h;
+  setTimeout(() => { if (menuOutsideHandler === h) document.addEventListener('pointerdown', h); }, 0);
 }
 let _lpTimer = null;
 document.addEventListener('pointerdown', e => {
@@ -1034,9 +1047,13 @@ function bubbleBodyHtml(m){
     return `<div class="file-card"><div class="fic">${fileIcon(f.name, f.mime)}</div><div class="fmeta"><div class="fname" title="${esc(f.name)}">${esc(f.name)}</div><div class="fsize">${esc(humanSize(f.size))}</div></div><a class="btn sm primary fdl" href="${esc(f.url)}" download="${esc(f.name)}">Download</a></div>`;
   }
   let html = esc(m.body);
-  if (S.inChatQ && !parseImgBody(m.body) && !parseFileBody(m.body)){
+  html = html.replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+  if (S.inChatQ && S._searchOpen){
     const q = S.inChatQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (q) html = html.replace(new RegExp('(' + q + ')', 'gi'), '<mark class="hl">$1</mark>');
+    if (q){
+      const re = new RegExp('(' + q + ')', 'gi');
+      html = html.split(/(<[^>]+>)/g).map(part => part.startsWith('<') ? part : part.replace(re, '<mark class="hl">$1</mark>')).join('');
+    }
   }
   return `<div class="btext">${html}</div>`;
 }
@@ -1914,6 +1931,7 @@ function backBtnHtml(){
 function chatMainHtml(){
   const conv = S.convs.find(c => c.id === S.openConvId);
   if (!conv) return welcomeHtml('💬', 'Conversation unavailable', 'This conversation could not be loaded.');
+  if (S._searchOpen && S.inChatQ) S.inChatHits = computeInChatHits();
   const peer = convPeerProfile(conv);
   const status = conv.is_group ? `${conv.members.length} members` : (peer ? (lastSeenText(peer.last_seen_at) || 'SynQ user') : '');
   return `
@@ -1927,8 +1945,7 @@ function chatMainHtml(){
     <div class="msgs wp-${esc(conv.myTheme || prefs.wallpaper || 'default')}" id="msgs">${S.loadingMsgs ? msgsSkeletonHtml() : messagesHtml()}</div>
     ${typingBarHtml()}
     <div id="replyBarSlot">${replyBarHtml()}</div>
-    ${blockedBarHtml(conv)}
-    ${composerHtml('c:' + conv.id, 'Message ' + convTitle(conv) + '…')}`;
+    ${(peer && S.blockedIds.has(peer.id)) ? blockedBarHtml(conv) : composerHtml('c:' + conv.id, 'Message ' + convTitle(conv) + '…')}`;
 }
 function inChatSearchBarHtml(){
   const n = S.inChatHits.length;
@@ -2687,9 +2704,10 @@ function disappearingModal(conv){
     <div style="text-align:center">${opt(0, 'Off')}${opt(86400, '24 hours')}${opt(604800, '7 days')}</div>
     <div class="mrow"><button class="btn" data-act="modal-close">Close</button></div>`);
 }
-async function setDisappearing(conv, secs){
+async function setDisappearing(conv, secs, el){
+  if (el){ el.classList.add('saving'); $$('#modalRoot .chip-btn').forEach(b => { b.disabled = true; }); }
   const { error } = await sb.rpc('set_disappearing', { p_conversation: conv.id, p_seconds: secs });
-  if (error){ console.error(error); toast('Could not change that setting'); return; }
+  if (error){ console.error(error); if (el){ el.classList.remove('saving'); $$('#modalRoot .chip-btn').forEach(b => { b.disabled = false; }); } toast('Could not change that setting'); return; }
   conv.disappearing_seconds = secs;
   closeModal(); toast(secs ? 'Disappearing messages on' : 'Disappearing messages off');
   if (S.openConvId === conv.id) openConversation(conv.id);
@@ -2705,11 +2723,12 @@ function themeModal(conv){
     <div style="text-align:center">${CHAT_THEMES.map(([k, l]) => `<button type="button" class="chip-btn ${cur === k ? 'on' : ''}" data-act="chat-theme-set" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="mrow"><button class="btn" data-act="modal-close">Close</button></div>`);
 }
-async function setChatTheme(conv, key){
+async function setChatTheme(conv, key, el){
+  if (el){ el.classList.add('saving'); $$('#modalRoot .chip-btn').forEach(b => { b.disabled = true; }); }
   const v = key === 'default' ? null : key;
   if (await setMemberFields(conv, { chat_theme: v })){
     conv.myTheme = v; closeModal(); renderMain(); renderList(); toast('Chat theme saved');
-  }
+  } else if (el){ el.classList.remove('saving'); $$('#modalRoot .chip-btn').forEach(b => { b.disabled = false; }); }
 }
 function clearChatModal(conv){
   openModal(`
@@ -2729,9 +2748,10 @@ async function doClearChat(conv){
   }
 }
 function exportChat(conv){
+  const visible = S.messages.filter(m => !m.deleted_at);
+  if (!visible.length){ toast('No messages to export'); return; }
   const lines = ['SynQ chat with ' + convTitle(conv), 'Exported ' + new Date().toLocaleString(), ''];
-  for (const m of S.messages){
-    if (m.deleted_at) continue;
+  for (const m of visible){
     const who = m.sender_id === me() ? 'You' : convTitle(conv);
     lines.push(`[${new Date(m.created_at).toLocaleString()}] ${who}: ${previewText(m.body)}`);
   }
@@ -2742,15 +2762,26 @@ function exportChat(conv){
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast('Chat exported');
 }
-async function blockUser(peer){
+function blockUser(peer){
+  if (!peer) return;
+  openModal(`
+    <h3>Block ${esc(peer.display_name || 'this user')}?</h3>
+    <p class="small muted" style="line-height:1.6">They will no longer be able to message you, and this chat's input will be disabled. You can unblock them anytime from here or Privacy settings.</p>
+    <div class="mrow">
+      <button class="btn" data-act="modal-close">Cancel</button>
+      <button class="btn danger" data-act="block-confirm" data-id="${esc(peer.id)}">Block</button>
+    </div>`);
+}
+async function doBlockUser(peer){
   const { error } = await sb.from('blocked_users').insert({ blocker_id: me(), blocked_id: peer.id });
-  if (error){ toast('Could not block — try again'); return; }
-  await loadBlocked(); renderMain(); renderList();
-  toast('Blocked. They can no longer message you.');
+  if (error && error.code !== '23505'){ console.error(error); toast('Could not block — try again'); return; }
+  await loadBlocked(); closeModal(); renderAll();
+  toast('User blocked');
 }
 async function unblockUser(id){
-  await sb.from('blocked_users').delete().eq('blocker_id', me()).eq('blocked_id', id);
-  await loadBlocked(); renderAll(); toast('Unblocked');
+  const { error } = await sb.from('blocked_users').delete().eq('blocker_id', me()).eq('blocked_id', id);
+  if (error){ console.error(error); toast('Could not unblock — try again'); return; }
+  await loadBlocked(); renderAll(); toast('User unblocked');
 }
 function reportModal(peer, conv){
   openModal(`
@@ -2758,9 +2789,8 @@ function reportModal(peer, conv){
     <p class="small muted" style="line-height:1.6;margin-bottom:var(--sp-2)">Tell us what happened. Reports go to the SynQ team for review.</p>
     <div class="field"><label for="reportReason">Reason</label>
       <select id="reportReason">
-        <option>Spam</option><option>Harassment or bullying</option>
-        <option>Scam or fraud</option><option>Hate speech</option>
-        <option>Impersonation</option><option>Other</option>
+        <option>Spam</option><option>Harassment</option>
+        <option>Fake account</option><option>Other</option>
       </select></div>
     <div class="mrow">
       <button class="btn" data-act="modal-close">Cancel</button>
@@ -2773,7 +2803,7 @@ async function submitReport(peerId, convId){
     reporter_id: me(), reported_user_id: peerId,
     conversation_id: convId || null, reason });
   if (error){ console.error(error); toast('Could not send the report — try again'); return; }
-  closeModal(); toast('Report submitted. Thank you — our team will review it.');
+  closeModal(); toast('Report submitted');
 }
 function mediaModal(tab){
   S._mediaTab = tab || 'media';
@@ -2808,9 +2838,13 @@ function mediaModal(tab){
     <div class="mrow"><button class="btn" data-act="modal-close">Close</button></div>`);
 }
 /* in-chat search */
+const debouncedInChatSearch = debounce(() => runInChatSearch(), 250);
+function computeInChatHits(){
+  const q = (S.inChatQ || '').trim().toLowerCase();
+  return q ? S.messages.filter(m => !m.deleted_at && !parseImgBody(m.body) && !parseFileBody(m.body) && String(m.body || '').toLowerCase().includes(q)) : [];
+}
 function runInChatSearch(){
-  const q = S.inChatQ.trim().toLowerCase();
-  S.inChatHits = q ? S.messages.filter(m => !m.deleted_at && !parseImgBody(m.body) && !parseFileBody(m.body) && String(m.body || '').toLowerCase().includes(q)) : [];
+  S.inChatHits = computeInChatHits();
   S.inChatIdx = 0;
   renderMain();
   const inp = $('#inChatSearch');
@@ -2945,13 +2979,13 @@ function contactModal(p){
   if (!p) return;
   openModal(`
     <div style="text-align:center;padding-top:var(--sp-2)">
-      ${avatarHtml(p, 76)}
+      <div style="display:flex;justify-content:center">${avatarHtml(p, 76)}</div>
       <h3 style="margin-top:var(--sp-3)">${esc(p.display_name)}</h3>
       <p class="muted small">${esc(p.username ? '@' + p.username : 'SynQ user')}</p>
       ${p.about ? `<p style="margin-top:var(--sp-3);line-height:1.6">${esc(p.about)}</p>` : ''}
       <p class="small muted" style="margin-top:var(--sp-2)">${esc(lastSeenText(p.last_seen_at) || '')}</p>
     </div>
-    ${p.thought_status ? `<div style="margin-top:var(--sp-3)"><span class="thought-pill">${esc(p.thought_status)}</span></div>` : ''}
+    ${p.thought_status ? `<div style="margin-top:var(--sp-3);text-align:center"><span class="thought-pill">${esc(p.thought_status)}</span></div>` : ''}
     <div class="mrow">
       <button class="btn" data-act="modal-close">Close</button>
       <button class="btn primary" data-act="contact-dm" data-id="${p.id}">Message</button>
@@ -3116,12 +3150,13 @@ document.addEventListener('click', async e => {
     case 'import-contacts': importPhoneContacts(); break;
     case 'invite-share': shareInvite(); break;
     case 'invite-copy': { const inv = inviteText(); if (navigator.clipboard) navigator.clipboard.writeText(inv.text).then(() => toast('Invite link copied')); break; }
-    case 'disappear-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setDisappearing(conv, Number(el.dataset.v)); break; }
-    case 'chat-theme-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setChatTheme(conv, el.dataset.v); break; }
+    case 'disappear-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setDisappearing(conv, Number(el.dataset.v), el); break; }
+    case 'chat-theme-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setChatTheme(conv, el.dataset.v, el); break; }
     case 'clear-chat-confirm': { const conv = S.convs.find(c => c.id === el.dataset.id); if (conv) doClearChat(conv); break; }
     case 'unblock': unblockUser(el.dataset.id); break;
     case 'report-submit': submitReport(el.dataset.id, el.dataset.conv); break;
-    case 'cm-block': { const p = S.profiles.get(el.dataset.id); closeModal(); if (p){ if (S.blockedIds.has(p.id)) unblockUser(p.id); else blockUser(p); } break; }
+    case 'cm-block': { const p = S.profiles.get(el.dataset.id); if (p){ if (S.blockedIds.has(p.id)){ closeModal(); unblockUser(p.id); } else blockUser(p); } break; }
+    case 'block-confirm': { const p = S.profiles.get(el.dataset.id); if (p) doBlockUser(p); break; }
     case 'cm-report': { const p = S.profiles.get(el.dataset.id); if (p) reportModal(p, S.convs.find(c => c.id === S.openConvId) || null); break; }
     case 'media-tab': mediaModal(el.dataset.tab); break;
     case 'search-prev': jumpToHit(S.inChatIdx - 1); break;
@@ -3185,7 +3220,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'chatSearch'){ S.chatSearch = t.value; debounce(() => { if (S.view === 'chats') renderList(); }, 150)(); }
   if (t.id === 'peopleSearch'){ S.peopleSearch = t.value; runPeopleSearch(); }
-  if (t.id === 'inChatSearch'){ S.inChatQ = t.value; debounce(runInChatSearch, 300)(); }
+  if (t.id === 'inChatSearch'){ S.inChatQ = t.value; debouncedInChatSearch(); }
   if (t.id === 'settingsSearch'){
     S.settingsQ = t.value;
     const q = t.value.trim().toLowerCase();
