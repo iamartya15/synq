@@ -142,7 +142,7 @@ module.exports = async (req, res) => {
   let docNote = '';
   if (body.fileUrl) {
     try {
-      const fr = await fetch(String(body.fileUrl));
+      const fr = await fetch(String(body.fileUrl), { headers: { 'User-Agent': 'SynQ/2.1 (server-side fetch)' } });
       if (!fr.ok) throw new Error('fetch ' + fr.status);
       const buf = Buffer.from(await fr.arrayBuffer());
       const mime = String(body.fileMime || fr.headers.get('content-type') || '');
