@@ -377,6 +377,15 @@ audio.msg-media{background:transparent;height:40px}
 .msbar .n{font-weight:800;font-size:var(--fs-md);margin-right:auto}
 .msbar button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;padding:7px 10px;font-weight:700;cursor:pointer;font-size:var(--fs-sm)}
 .pin-ic{font-size:11px;margin-right:2px}
+.conv-item{ -webkit-touch-callout: none; }
+.you-topbar{ display:flex; align-items:center; justify-content:space-between; padding:2px 2px 0; }
+.you-topbar .yt{ font-size:var(--fs-lg); font-weight:800; }
+.icon-btns{ display:flex; gap:6px; }
+.icon-btn{ width:38px; height:38px; border-radius:50%; border:1.5px solid var(--border); background:var(--surface); color:var(--text); font-size:16px; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; flex:none; }
+.icon-btn:hover{ border-color:var(--brand); }
+.set-row{ cursor:pointer; }
+.sub-head{ display:flex; align-items:center; gap:10px; padding:4px 0 12px; }
+.sub-head h3{ font-size:var(--fs-lg); }
 .thought-pill{display:inline-block;max-width:230px;background:var(--surface);border:1.5px solid var(--border);color:var(--text);border-radius:999px;padding:5px 14px;font-size:var(--fs-sm);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .you-head{position:relative;text-align:center;padding:var(--sp-2) 0 var(--sp-3)}
 .you-head .avwrap{position:relative;display:inline-block;margin-top:10px}
@@ -579,7 +588,7 @@ const S = {
   savedContacts: [], blockedIds: new Set(), blockedList: [],
   chatFilter: 'all', selectMode: false, selectedConvs: new Set(),
   replyTo: null, inChatQ: '', inChatHits: [], inChatIdx: 0,
-  aiFile: null, aiBusy: false, settingsQ: '',
+  aiFile: null, aiBusy: false, settingsQ: '', settingsPage: null,
 };
 try { S.aiMsgs = JSON.parse(localStorage.getItem('synq_ai_v2') || '[]'); } catch(e) { S.aiMsgs = []; }
 function saveAi(){ try { localStorage.setItem('synq_ai_v2', JSON.stringify(S.aiMsgs.slice(-60))); } catch(e) {} }
@@ -653,9 +662,16 @@ document.addEventListener('pointerdown', e => {
     S.selectMode = true; S.selectedConvs = new Set([item.dataset.id]); S._lpAt = Date.now();
     if (navigator.vibrate) navigator.vibrate(30);
     renderList();
-  }, 550);
+  }, 450);
 });
 ['pointerup', 'pointercancel', 'pointermove'].forEach(ev => document.addEventListener(ev, () => clearTimeout(_lpTimer)));
+document.addEventListener('contextmenu', e => {
+  const item = e.target.closest ? e.target.closest('.conv-item[data-act="open-conv"]') : null;
+  if (item && S.view === 'chats'){
+    e.preventDefault();
+    if (!S.selectMode){ S.selectMode = true; S.selectedConvs = new Set([item.dataset.id]); S._lpAt = Date.now(); renderList(); }
+  }
+});
 document.addEventListener('keydown', e => {
   if (e.target && e.target.id === 'inChatSearch' && e.key === 'Enter'){ e.preventDefault(); jumpToHit(S.inChatIdx + 1); return; } if (e.key === 'Escape'){ closeModal(); closeMenu(); } });
 
@@ -1709,7 +1725,7 @@ function chatsListHtml(){
   }
   return `
     <div class="list-head"><h2>Messages</h2><div class="sub">Your conversations</div>
-      <button class="btn sm" data-act="select-enter" style="float:right">Select</button></div>
+</div>
     ${searchBoxHtml('chatSearch', S.chatSearch, 'Search conversations…')}
     <div class="filter-pills">
       <button class="fpill ${S.chatFilter === 'all' ? 'on' : ''}" data-act="chat-filter" data-f="all">All</button>
@@ -2263,8 +2279,7 @@ function settingsMainHtml(){
     return `<div class="srow"><div class="sic">🚫</div><div class="slab"><div class="t">${esc(bp ? bp.display_name : 'SynQ user')}</div><div class="d">${esc(bp && bp.username ? '@' + bp.username : '')}</div></div>
       <button class="btn sm" data-act="unblock" data-id="${esc(r.blocked_id)}">Unblock</button></div>`;
   }).join('');
-  return `
-  <div class="main-scroll">
+  const hero = `
     <div class="you-head">
       <div>
         <span class="thought-pill" data-act="thought-edit" role="button" tabindex="0" title="Tap to edit your thought">${esc(p.thought_status || '💭 Share a thought…')}</span>
@@ -2277,16 +2292,14 @@ function settingsMainHtml(){
       </div>
       <h2 style="margin-top:8px">${esc(p.display_name || 'SynQ User')} <span style="color:#25d366;font-size:14px">●</span></h2>
       <p class="muted small">${esc(p.username ? '@' + p.username : 'No username set')} · <span class="badge ${isPublic ? 'reg' : 'guest'}">${isPublic ? 'Public account' : 'Private account'}</span></p>
-      <div style="margin-top:10px;display:flex;gap:8px;justify-content:center">
-        <button class="btn sm" data-act="settings-search-toggle" aria-label="Search settings">🔍 Search settings</button>
-        <button class="btn sm" data-act="invite-share">↗ Share / Invite</button>
-        <button class="btn sm" data-act="edit-profile-jump">✎ Edit profile</button>
-      </div>
       <div id="settingsSearchWrap" class="${S._settingsSearch ? '' : 'hidden'}" style="margin-top:10px">
         <input id="settingsSearch" type="search" placeholder="Search settings…" value="${esc(S.settingsQ)}" style="width:100%;border:1.5px solid var(--border);border-radius:999px;padding:8px 14px;background:var(--surface);color:var(--text)">
       </div>
     </div>
 
+`;
+  const pages = {
+    edit: ['Edit Profile', `
     <div class="card" id="editProfileCard" data-search="edit profile name username about phone thought avatar">
       <h3>Profile</h3>
       <div class="field"><label for="setName">Display name</label>
@@ -2306,6 +2319,8 @@ function settingsMainHtml(){
       <button class="btn primary block" data-act="save-profile">Save profile</button>
     </div>
 
+`],
+    account: ['Account', `
     <div class="card" data-search="account status email google upgrade log out registered guest">
       <h3>Account</h3>
       <div class="kv"><span class="k">Status</span><span class="v">${p.is_guest ? 'Guest account' : 'Registered account'}</span></div>
@@ -2327,6 +2342,8 @@ function settingsMainHtml(){
       <button class="btn danger block" data-act="logout" style="margin-top:var(--sp-3)">Log out</button>
     </div>
 
+`],
+    privacy: ['Privacy', `
     <div class="card" data-search="privacy public private account blocked disappearing messages default">
       <h3>Privacy</h3>
       <div class="kv"><span class="k">Public account</span>
@@ -2341,6 +2358,8 @@ function settingsMainHtml(){
       </div>
     </div>
 
+`],
+    backup: ['Chats & Backup', `
     <div class="card" data-search="chats backup google drive local json restore export">
       <h3>Chats & Backup</h3>
       <p class="small muted" style="line-height:1.6;margin-bottom:var(--sp-3)">Back up your profile, DM conversations and joined Ghost Rooms as one <strong>synq-backup.json</strong> file. Google Drive backup asks for Drive permission only here, only for files SynQ itself creates — your normal Google sign-in is untouched.</p>
@@ -2352,6 +2371,8 @@ function settingsMainHtml(){
       <button class="btn block" data-act="backup-local">Download Local Backup (.json)</button>
     </div>
 
+`],
+    appearance: ['Appearance', `
     <div class="card" data-search="appearance theme light dark wallpaper chat">
       <h3>Appearance</h3>
       <div class="kv"><span class="k">Theme</span>
@@ -2366,6 +2387,8 @@ function settingsMainHtml(){
       <p class="small muted" style="line-height:1.6;margin-top:8px">Used for chats that do not have their own theme (set one per chat from its ⋮ menu).</p>
     </div>
 
+`],
+    notifications: ['Notifications', `
     <div class="card" data-search="notifications sound alerts">
       <h3>Notifications</h3>
       <div class="kv"><span class="k">Notifications</span>
@@ -2375,6 +2398,8 @@ function settingsMainHtml(){
       <p class="small muted" style="line-height:1.6">Preferences are stored on this device. SynQ does not send push notifications yet; the sound plays a soft beep for new messages while the app is open.</p>
     </div>
 
+`],
+    storage: ['Storage & Data', `
     <div class="card" data-search="storage data cache clear space">
       <h3>Storage & Data</h3>
       <div class="kv"><span class="k">On this device</span><span class="v" id="storageInfo">Calculating…</span></div>
@@ -2382,6 +2407,8 @@ function settingsMainHtml(){
       <p class="small muted" style="line-height:1.6;margin-top:8px">Clears cached files and the on-device AI history on this browser. Your account, chats and cloud data are not touched.</p>
     </div>
 
+`],
+    help: ['Help & Legal', `
     <div class="card" data-search="help legal privacy policy terms version about invite friend share">
       <h3>Help & Legal</h3>
       <div class="srow" data-act="open-privacy"><div class="sic">🔒</div><div class="slab"><div class="t">Privacy Policy</div></div><span class="chev">›</span></div>
@@ -2391,6 +2418,37 @@ function settingsMainHtml(){
       <div class="kv"><span class="k">Tagline</span><span class="v">Talk freely. Vanish softly.</span></div>
       <p class="small muted" style="line-height:1.6;margin-top:var(--sp-2)">Accounts, messages and Ghost Rooms live in the SynQ cloud (Supabase) behind row-level security — you only ever see conversations you belong to. SynQ AI is powered by NVIDIA AI in the cloud. Voice mode is deferred and not built.</p>
     </div>
+`],
+  };
+  const pg = S.settingsPage;
+  if (pg && pages[pg]){
+    return `<div class="main-scroll">
+      <div class="sub-head"><button class="icon-btn" data-act="settings-back" aria-label="Back to settings">←</button><h3>${pages[pg][0]}</h3></div>
+      ${pages[pg][1]}
+    </div>`;
+  }
+  const rowDefs = [
+    ['account', '👤', 'Account', 'Status, email, phone & log out', 'account status email google upgrade log out registered guest phone'],
+    ['privacy', '🔒', 'Privacy', 'Public/Private, blocked, disappearing', 'privacy public private blocked disappearing messages'],
+    ['backup', '💾', 'Chats & Backup', 'Drive backup, local export, chat theme', 'chats backup google drive local json restore export theme'],
+    ['appearance', '🎨', 'Appearance', 'Light/Dark theme, chat wallpaper', 'appearance theme light dark wallpaper'],
+    ['notifications', '🔔', 'Notifications', 'Message alerts & sound', 'notifications sound alerts'],
+    ['storage', '🗄️', 'Storage & Data', 'Media usage & clear cache', 'storage data cache clear space'],
+    ['help', '❓', 'Help & Legal', 'Privacy Policy, Terms, Version 2.1.0', 'help legal privacy policy terms version about'],
+  ];
+  const rows = rowDefs.map(([page, ic, tt, d, s]) =>
+    `<div class="srow set-row" data-act="settings-open" data-page="${page}" data-search="${s}"><div class="sic">${ic}</div><div class="slab"><div class="t">${tt}</div><div class="d">${d}</div></div><span class="chev">›</span></div>`).join('')
+    + `<div class="srow set-row" data-act="invite-share" data-search="invite friend share link"><div class="sic">💌</div><div class="slab"><div class="t">Invite a Friend</div><div class="d">Share SynQ link</div></div><span class="chev">›</span></div>`;
+  return `<div class="main-scroll">
+    <div class="you-topbar"><span class="yt">You</span>
+      <div class="icon-btns">
+        <button class="icon-btn" data-act="settings-search-toggle" aria-label="Search settings" title="Search settings">🔍</button>
+        <button class="icon-btn" data-act="invite-share" aria-label="Share or invite" title="Share / Invite">🔗</button>
+        <button class="icon-btn" data-act="edit-profile-jump" aria-label="Edit profile" title="Edit profile">✏️</button>
+      </div>
+    </div>
+    ${hero}
+    <div class="card" style="padding:6px 14px">${rows}</div>
   </div>`;
 }
 async function saveProfile(){
@@ -2905,6 +2963,7 @@ function contactModal(p){
 function goView(view){
   teardownTyping();
   S.view = view;
+  if (view === 'settings') S.settingsPage = null;
   /* On mobile/tablet the main panel is an overlay: content-first views open it directly. */
   S.mainOpen = ['ai', 'voice', 'settings'].includes(view);
   if (view === 'find' && S.peopleResults === null) runPeopleSearch();
@@ -3066,7 +3125,9 @@ document.addEventListener('click', async e => {
       S.profile.thought_status = v || null; S.profiles.set(me(), S.profile);
       closeModal(); renderAll(); toast('Thought updated'); break; }
     case 'settings-search-toggle': S._settingsSearch = !S._settingsSearch; renderMain(); { const i = $('#settingsSearch'); if (i) i.focus(); } break;
-    case 'edit-profile-jump': { const c = $('#editProfileCard'); if (c) c.scrollIntoView({ behavior: 'smooth' }); break; }
+    case 'edit-profile-jump': S.settingsPage = 'edit'; S._settingsSearch = false; renderMain(); break;
+    case 'settings-open': S.settingsPage = el.dataset.page; S._settingsSearch = false; S.settingsQ = ''; renderMain(); break;
+    case 'settings-back': S.settingsPage = null; renderMain(); break;
     case 'def-disappear': prefs.defaultDisappear = Number(el.dataset.v); savePrefs(); renderMain(); toast('Default saved — it applies to new chats you start'); break;
     case 'wallpaper-set': prefs.wallpaper = el.dataset.v; savePrefs(); renderMain(); toast('Default wallpaper saved'); break;
     case 'open-privacy': window.open('/privacy.html', '_blank'); break;
@@ -3111,9 +3172,9 @@ document.addEventListener('input', e => {
   if (t.id === 'settingsSearch'){
     S.settingsQ = t.value;
     const q = t.value.trim().toLowerCase();
-    $$('#mainPanel .card').forEach(card => {
-      const hay = ((card.dataset.search || '') + ' ' + card.textContent).toLowerCase();
-      card.style.display = !q || hay.includes(q) ? '' : 'none';
+    $$('#mainPanel .set-row').forEach(row => {
+      const hay = ((row.dataset.search || '') + ' ' + row.textContent).toLowerCase();
+      row.style.display = !q || hay.includes(q) ? '' : 'none';
     });
   }
   if (t.id === 'roomSearch'){ S.roomSearch = t.value; debounce(() => { if (S.view === 'ghost') renderList(); }, 150)(); }
