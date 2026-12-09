@@ -365,6 +365,59 @@ audio.msg-media{background:transparent;height:40px}
 .p2p-card .track{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin-top:8px}
 .p2p-card .fill{height:100%;width:0%;background:var(--accent);transition:width .15s}
 .p2p-card .row{display:flex;gap:8px;margin-top:10px}
+
+/* ===== SynQ 2.1 additions ===== */
+.filter-pills{display:flex;gap:8px;padding:2px 12px 10px}
+.fpill{border:1.5px solid var(--border);background:var(--surface);color:var(--muted);border-radius:999px;padding:5px 16px;font-weight:700;font-size:var(--fs-sm);cursor:pointer}
+.fpill.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.conv-item.selected{background:var(--accent-soft,rgba(0,150,136,.14))}
+.sel-check{position:absolute;left:38px;bottom:2px;width:20px;height:20px;border-radius:50%;background:#25d366;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;border:2px solid var(--surface);z-index:2}
+.conv-item{position:relative}
+.msbar{display:flex;align-items:center;gap:6px;padding:10px 12px;background:var(--accent);color:#fff;border-radius:14px;margin:0 8px 10px}
+.msbar .n{font-weight:800;font-size:var(--fs-md);margin-right:auto}
+.msbar button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;padding:7px 10px;font-weight:700;cursor:pointer;font-size:var(--fs-sm)}
+.pin-ic{font-size:11px;margin-right:2px}
+.thought-pill{display:inline-block;max-width:230px;background:var(--surface);border:1.5px solid var(--border);color:var(--text);border-radius:999px;padding:5px 14px;font-size:var(--fs-sm);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.08);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.you-head{position:relative;text-align:center;padding:var(--sp-2) 0 var(--sp-3)}
+.you-head .avwrap{position:relative;display:inline-block;margin-top:10px}
+.edit-badge{position:absolute;right:-2px;bottom:-2px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;border:2.5px solid var(--bg);cursor:pointer}
+.online-dot{position:absolute;right:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#25d366;border:2.5px solid var(--bg)}
+.ssec{font-size:var(--fs-xs);font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);padding:14px 6px 6px}
+.srow{display:flex;align-items:center;gap:12px;padding:11px 8px;border-bottom:1px solid var(--border);cursor:pointer;border-radius:8px}
+.srow:last-child{border-bottom:0}
+.srow .sic{width:34px;height:34px;border-radius:10px;background:var(--accent-soft,rgba(0,150,136,.12));display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
+.srow .slab{flex:1;min-width:0}
+.srow .slab .t{font-weight:600}
+.srow .slab .d{font-size:var(--fs-xs);color:var(--muted);line-height:1.45}
+.srow .sval{color:var(--muted);font-size:var(--fs-sm);flex:none}
+.srow .chev{color:var(--muted);flex:none}
+.chat-search-bar{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--border);background:var(--surface)}
+.chat-search-bar input{flex:1;border:1.5px solid var(--border);border-radius:999px;padding:7px 14px;background:var(--bg);color:var(--text);font-size:var(--fs-sm)}
+.chat-search-bar .cnt{font-size:var(--fs-sm);color:var(--muted);min-width:38px;text-align:center}
+mark.hl{background:#ffe066;color:#111;border-radius:3px;padding:0 1px}
+.bubble.flash{outline:2.5px solid var(--accent);outline-offset:2px}
+.reply-bar{display:flex;align-items:center;gap:8px;margin:0 10px;padding:8px 12px;border-left:3.5px solid var(--accent);background:var(--surface);border-radius:8px;font-size:var(--fs-sm)}
+.reply-bar .rb-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.quote-block{border-left:3px solid var(--accent);background:rgba(127,127,127,.13);border-radius:6px;padding:5px 9px;margin-bottom:5px;font-size:var(--fs-sm);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.blocked-bar{margin:0 10px 10px;padding:11px 14px;border-radius:12px;background:var(--surface);border:1.5px solid var(--border);text-align:center;font-size:var(--fs-sm)}
+.wp-dots{background-image:radial-gradient(rgba(127,127,127,.16) 1.2px, transparent 1.3px);background-size:18px 18px}
+.wp-mint{background-color:rgba(0,150,136,.07)}
+.wp-sunset{background-color:rgba(255,112,67,.08)}
+.wp-violet{background-color:rgba(124,77,255,.08)}
+.wp-mono{background-color:rgba(127,127,127,.07)}
+.bubble.me.ct-mint{background:#0aa37e}.bubble.me.ct-sunset{background:#e8641e}.bubble.me.ct-violet{background:#6c3fe0}.bubble.me.ct-mono{background:#4a4a52}
+.ai-chip{display:flex;align-items:center;gap:8px;margin:0 10px 8px;padding:8px 12px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);font-size:var(--fs-sm)}
+.ai-chip .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.btext.md p{margin:0 0 6px}.btext.md p:last-child{margin-bottom:0}
+.btext.md code{background:rgba(127,127,127,.18);border-radius:4px;padding:0 4px;font-size:.92em}
+.btext.md pre{background:rgba(0,0,0,.14);border-radius:8px;padding:8px 10px;overflow-x:auto;font-size:.9em}
+.media-tabs{display:flex;gap:8px;margin-bottom:var(--sp-3)}
+.media-tabs button{flex:1}
+.mlink{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.mlink a{color:var(--accent);word-break:break-all}
+.invite-card{border:1.5px dashed var(--accent);border-radius:14px;padding:14px;text-align:center;margin:0 4px}
+.chip-btn{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 13px;font-weight:600;font-size:var(--fs-sm);cursor:pointer;margin:2px}
+.chip-btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -442,7 +495,7 @@ const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e||'').trim(
 
 /* ================= local prefs (device only) ================= */
 const PREFS_KEY = 'synq_prefs_v2';
-let prefs = { theme:'light', ghostName:'', ghostEmoji:'👻', ghostGender:'', ghostAbout:'', notif:false };
+let prefs = { theme:'light', ghostName:'', ghostEmoji:'👻', ghostGender:'', ghostAbout:'', notif:false, wallpaper:'default', defaultDisappear:0, sound:false };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch(e) {}
 function savePrefs(){ try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch(e) {} }
 function applyTheme(){ document.documentElement.setAttribute('data-theme', prefs.theme === 'dark' ? 'dark' : 'light'); }
@@ -522,6 +575,11 @@ const S = {
   loadingConvs: true, loadingRooms: true, loadingMsgs: false,
   typingCh: null, typingTopic: null, typingTimer: null, lastTypingSent: 0,
   pendingVerifyEmail: '', resendReadyAt: 0, convertEmail: '', convertResendReadyAt: 0,
+  /* SynQ 2.1 */
+  savedContacts: [], blockedIds: new Set(), blockedList: [],
+  chatFilter: 'all', selectMode: false, selectedConvs: new Set(),
+  replyTo: null, inChatQ: '', inChatHits: [], inChatIdx: 0,
+  aiFile: null, aiBusy: false, settingsQ: '',
 };
 try { S.aiMsgs = JSON.parse(localStorage.getItem('synq_ai_v2') || '[]'); } catch(e) { S.aiMsgs = []; }
 function saveAi(){ try { localStorage.setItem('synq_ai_v2', JSON.stringify(S.aiMsgs.slice(-60))); } catch(e) {} }
@@ -586,7 +644,20 @@ function openMenu(anchorBtn, items){
     if (!m.contains(e.target)){ closeMenu(); document.removeEventListener('pointerdown', h); }
   }), 0);
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeModal(); closeMenu(); } });
+let _lpTimer = null;
+document.addEventListener('pointerdown', e => {
+  const item = e.target.closest ? e.target.closest('.conv-item[data-act="open-conv"]') : null;
+  if (!item || S.view !== 'chats' || S.selectMode) return;
+  clearTimeout(_lpTimer);
+  _lpTimer = setTimeout(() => {
+    S.selectMode = true; S.selectedConvs = new Set([item.dataset.id]); S._lpAt = Date.now();
+    if (navigator.vibrate) navigator.vibrate(30);
+    renderList();
+  }, 550);
+});
+['pointerup', 'pointercancel', 'pointermove'].forEach(ev => document.addEventListener(ev, () => clearTimeout(_lpTimer)));
+document.addEventListener('keydown', e => {
+  if (e.target && e.target.id === 'inChatSearch' && e.key === 'Enter'){ e.preventDefault(); jumpToHit(S.inChatIdx + 1); return; } if (e.key === 'Escape'){ closeModal(); closeMenu(); } });
 
 /* ================= auth ================= */
 let authMode = 'guest';
@@ -781,6 +852,7 @@ async function enterApp(session){
   S.booted = true; S.entering = false;
   renderAll();
   hideSplash();
+  loadSavedContacts(); loadBlocked();
   heartbeat();
   clearInterval(S.heartbeatTimer);
   S.heartbeatTimer = setInterval(async () => {
@@ -943,12 +1015,18 @@ function bubbleBodyHtml(m){
       return `<video class="msg-media" controls preload="metadata" src="${esc(f.url)}"></video><div class="btext small">${esc(f.name)} · ${esc(humanSize(f.size))} · <a href="${esc(f.url)}" download="${esc(f.name)}">Download</a></div>`;
     return `<div class="file-card"><div class="fic">${fileIcon(f.name, f.mime)}</div><div class="fmeta"><div class="fname" title="${esc(f.name)}">${esc(f.name)}</div><div class="fsize">${esc(humanSize(f.size))}</div></div><a class="btn sm primary fdl" href="${esc(f.url)}" download="${esc(f.name)}">Download</a></div>`;
   }
-  return `<div class="btext">${esc(m.body)}</div>`;
+  let html = esc(m.body);
+  if (S.inChatQ && !parseImgBody(m.body) && !parseFileBody(m.body)){
+    const q = S.inChatQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (q) html = html.replace(new RegExp('(' + q + ')', 'gi'), '<mark class="hl">$1</mark>');
+  }
+  return `<div class="btext">${html}</div>`;
 }
 
 /* ================= conversations ================= */
 function sortConvs(){
-  S.convs.sort((a, b) => new Date(b.last_message_at || b.created_at) - new Date(a.last_message_at || a.created_at));
+  S.convs.sort((a, b) => ((b.myPinned ? 1 : 0) - (a.myPinned ? 1 : 0)) ||
+    (new Date(b.last_message_at || b.created_at) - new Date(a.last_message_at || a.created_at)));
 }
 function convPeer(conv){
   return conv.members.find(m => m.user_id !== me()) || conv.members[0];
@@ -967,7 +1045,7 @@ function convPeerProfile(conv){
 async function loadConversations(){
   const uid = me();
   const { data: myRows, error } = await sb.from('conversation_members')
-    .select('conversation_id, last_read_at, conversations(id, is_group, title, last_message_at, created_by, created_at)')
+    .select('conversation_id, last_read_at, muted, pinned, cleared_at, hidden_at, chat_theme, conversations(id, is_group, title, last_message_at, created_by, created_at, disappearing_seconds)')
     .eq('user_id', uid);
   if (error){ console.error('loadConversations', error); return; }
   const rows = myRows || [];
@@ -986,9 +1064,10 @@ async function loadConversations(){
     /* Fetch the unread message ids, not just a count: the ids are the
        dedupe key that stops the realtime INSERT handler from counting
        the same message a second time (see updateConvPreview). */
+    const readFloor = r.cleared_at && new Date(r.cleared_at) > new Date(r.last_read_at) ? r.cleared_at : r.last_read_at;
     const { data: unreadRows } = await sb.from('messages').select('id')
       .eq('conversation_id', r.conversation_id).neq('sender_id', uid)
-      .gt('created_at', r.last_read_at).is('deleted_at', null)
+      .gt('created_at', readFloor).is('deleted_at', null)
       .limit(1000);
     r._unread = (unreadRows || []).length;
     r._countedIds = new Set((unreadRows || []).map(m => m.id));
@@ -996,19 +1075,38 @@ async function loadConversations(){
   const convs = [];
   rows.forEach(r => {
     const c = r.conversations; if (!c) return;
+    let lastMsg = lastByConv[c.id] || null;
+    if (lastMsg && r.cleared_at && new Date(lastMsg.created_at) <= new Date(r.cleared_at)) lastMsg = null;
+    /* Bulk-deleted (hidden) chats stay hidden until a newer message arrives. */
+    if (r.hidden_at && (!lastMsg || new Date(lastMsg.created_at) <= new Date(r.hidden_at))) return;
     convs.push({ ...c,
       myLastRead: r.last_read_at,
+      myMuted: !!r.muted, myPinned: !!r.pinned,
+      myClearedAt: r.cleared_at || null, myHiddenAt: r.hidden_at || null,
+      myTheme: r.chat_theme || null,
       members: (memberRows || []).filter(m => m.conversation_id === c.id),
-      lastMsg: lastByConv[c.id] || null,
+      lastMsg,
       unread: r._unread || 0,
       _countedIds: r._countedIds || new Set() });
   });
   S.convs = convs;
   sortConvs();
 }
+let _sndCtx = null;
+function beep(){
+  try {
+    _sndCtx = _sndCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = _sndCtx.createOscillator(), g = _sndCtx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.06;
+    o.connect(g); g.connect(_sndCtx.destination);
+    o.start(); g.gain.exponentialRampToValueAtTime(0.0001, _sndCtx.currentTime + 0.25); o.stop(_sndCtx.currentTime + 0.26);
+  } catch(e) {}
+}
 function updateConvPreview(convId, msg, mine){
   const conv = S.convs.find(c => c.id === convId);
   if (!conv) { debouncedLoadConvs(); return; }
+  if (conv.myHiddenAt){ conv.myHiddenAt = null; sb.from('conversation_members').update({ hidden_at: null }).eq('conversation_id', convId).eq('user_id', me()).then(()=>{}, ()=>{}); }
+  if (!mine && prefs.sound && convId !== S.openConvId) beep();
   conv.lastMsg = msg; conv.last_message_at = msg.created_at;
   if (!mine && convId !== S.openConvId){
     /* Count each incoming message exactly once. loadConversations seeds
@@ -1031,6 +1129,17 @@ async function openConversation(convId){
     .eq('conversation_id', convId)
     .order('created_at', { ascending: true }).limit(300);
   if (!error) S.messages = data || [];
+  const oc = S.convs.find(c => c.id === convId);
+  if (oc && oc.myClearedAt) S.messages = S.messages.filter(m => new Date(m.created_at) > new Date(oc.myClearedAt));
+  if (oc && oc.disappearing_seconds > 0){
+    const cutoff = Date.now() - oc.disappearing_seconds * 1000;
+    S.messages = S.messages.filter(m => new Date(m.created_at).getTime() > cutoff);
+  }
+  S.replyTo = null; S.inChatQ = ''; S.inChatHits = []; S._searchOpen = false;
+  if (oc && !oc.is_group && oc.created_by === me() && !oc.disappearing_seconds && prefs.defaultDisappear > 0){
+    sb.rpc('set_disappearing', { p_conversation: convId, p_seconds: prefs.defaultDisappear })
+      .then(({ error }) => { if (!error) oc.disappearing_seconds = prefs.defaultDisappear; }, () => {});
+  }
   S.loadingMsgs = false;
   await ensureProfiles(S.messages.map(m => m.sender_id));
   renderAll();
@@ -1050,8 +1159,12 @@ async function sendMessage(){
   const body = ta.value.trim(); if (!body) return;
   const convId = S.openConvId;
   ta.value = ''; S.drafts['c:' + convId] = ''; autoGrow(ta); ta.focus();
+  const rt = S.replyTo;
   const temp = { id: crypto.randomUUID(), conversation_id: convId, sender_id: me(), body,
-    created_at: new Date().toISOString(), edited_at: null, deleted_at: null, _pending: true };
+    created_at: new Date().toISOString(), edited_at: null, deleted_at: null, _pending: true,
+    reply_to_id: rt ? rt.id : null, reply_preview: rt ? rt.preview : null };
+  S.replyTo = null;
+  const rb = $('#replyBar'); if (rb) rb.remove();
   S.messages.push(temp);
   appendMessageDom(temp);
   scrollMsgsToBottom();
@@ -1059,7 +1172,7 @@ async function sendMessage(){
 }
 async function persistMessage(temp){
   const { data, error } = await sb.from('messages')
-    .insert({ id: temp.id, conversation_id: temp.conversation_id, sender_id: me(), body: temp.body })
+    .insert({ id: temp.id, conversation_id: temp.conversation_id, sender_id: me(), body: temp.body, reply_to_id: temp.reply_to_id || null, reply_preview: temp.reply_preview || null })
     .select().single();
   if (error){
     if (error.code === '23505'){ /* row actually landed (retry after network loss) */
@@ -1528,6 +1641,15 @@ function preserveSearch(run){
   }
 }
 function renderList(){ preserveSearch(() => { $('#listPanel').innerHTML = listHtml(); }); }
+function fillStorageInfo(){
+  const el = document.getElementById('storageInfo'); if (!el) return;
+  if (navigator.storage && navigator.storage.estimate){
+    navigator.storage.estimate().then(est => {
+      const mb = est.usage ? (est.usage / 1048576) : 0;
+      el.textContent = mb >= 1 ? ('~' + mb.toFixed(1) + ' MB used by this site') : ('~' + Math.max(1, Math.round(mb * 1024)) + ' KB used by this site');
+    }).catch(() => { el.textContent = 'Not available in this browser'; });
+  } else el.textContent = 'Not available in this browser';
+}
 function renderMain(){
   const wasComposer = document.activeElement && document.activeElement.id === 'composerInput';
   $('#mainPanel').innerHTML = mainHtml();
@@ -1570,11 +1692,29 @@ function simpleListHtml(title, sub, body){
 }
 function chatsListHtml(){
   const q = S.chatSearch.trim().toLowerCase();
-  const items = S.convs.filter(c => !q || convTitle(c).toLowerCase().includes(q) ||
+  let items = S.convs.filter(c => !q || convTitle(c).toLowerCase().includes(q) ||
     (c.lastMsg && c.lastMsg.body.toLowerCase().includes(q)));
+  if (S.chatFilter === 'unread') items = items.filter(c => c.unread > 0);
+  if (S.selectMode){
+    return `
+    <div class="msbar"><button data-act="select-exit" aria-label="Exit select mode">←</button>
+      <span class="n">${S.selectedConvs.size} selected</span>
+      <button data-act="bulk-pin">📌 Pin</button>
+      <button data-act="bulk-mute">🔇 Mute</button>
+      <button data-act="bulk-read">Read</button>
+      <button data-act="bulk-delete">🗑</button></div>
+    <div class="list-scroll">
+      ${items.length ? items.map(convItemHtml).join('') : '<div class="empty-state"><div class="big">💬</div><h3>Nothing here</h3><p>No chats match this filter.</p></div>'}
+    </div>`;
+  }
   return `
-    <div class="list-head"><h2>Messages</h2><div class="sub">Your conversations</div></div>
+    <div class="list-head"><h2>Messages</h2><div class="sub">Your conversations</div>
+      <button class="btn sm" data-act="select-enter" style="float:right">Select</button></div>
     ${searchBoxHtml('chatSearch', S.chatSearch, 'Search conversations…')}
+    <div class="filter-pills">
+      <button class="fpill ${S.chatFilter === 'all' ? 'on' : ''}" data-act="chat-filter" data-f="all">All</button>
+      <button class="fpill ${S.chatFilter === 'unread' ? 'on' : ''}" data-act="chat-filter" data-f="unread">Unread</button>
+    </div>
     <div class="list-scroll">
       ${S.loadingConvs && !items.length ? listSkeletonHtml() : items.length ? items.map(convItemHtml).join('') : `
         <div class="empty-state"><div class="big">💬</div><h3>${q ? 'No matches' : 'No conversations yet'}</h3>
@@ -1586,45 +1726,74 @@ function convItemHtml(c){
   const last = c.lastMsg;
   const preview = last ? ((last.sender_id === me() ? 'You: ' : '') + previewText(last.body)) : 'Say hello 👋';
   const time = last ? fmtTime(last.created_at) : (c.last_message_at ? fmtTime(c.last_message_at) : '');
+  const sel = S.selectMode && S.selectedConvs.has(c.id);
   return `
-  <div class="conv-item ${c.id === S.openConvId ? 'on' : ''}" data-act="open-conv" data-id="${c.id}" role="button" tabindex="0">
+  <div class="conv-item ${c.id === S.openConvId ? 'on' : ''} ${sel ? 'selected' : ''}" data-act="open-conv" data-id="${c.id}" role="button" tabindex="0">
     ${avatarHtml(peer || { display_name: convTitle(c) }, 48, true)}
+    ${sel ? '<span class="sel-check">✓</span>' : ''}
     <div class="conv-meta">
-      <div class="conv-top"><span class="conv-name">${esc(convTitle(c))}</span><span class="conv-time">${esc(time)}</span></div>
-      <div class="conv-preview ${c.unread ? 'unread' : ''}">${esc(preview)}</div>
+      <div class="conv-top"><span class="conv-name">${c.myPinned ? '<span class="pin-ic">📌</span>' : ''}${esc(convTitle(c))}</span><span class="conv-time">${esc(time)}</span></div>
+      <div class="conv-preview ${c.unread ? 'unread' : ''}">${c.myMuted ? '🔇 ' : ''}${esc(preview)}</div>
     </div>
     ${c.unread ? `<span class="unread-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
   </div>`;
 }
 function findListHtml(){
   const res = S.peopleResults;
+  const q = S.peopleSearch.trim();
+  const isPhoneQ = q.replace(/\D/g, '').length >= 7 && /^[+\d][\d\s-]*$/.test(q);
+  let body = '';
+  if (res === null){
+    const partners = [];
+    const seenP = new Set();
+    for (const c of S.convs){
+      if (c.is_group) continue;
+      const pr = convPeerProfile(c);
+      if (pr && !seenP.has(pr.id)){ seenP.add(pr.id); partners.push(pr); }
+    }
+    body = `
+      ${S.savedContacts.length ? `<div class="small muted" style="padding:4px 10px;font-weight:700">SAVED CONTACTS</div>` + S.savedContacts.map(p => personItemHtml(p, true)).join('') : ''}
+      ${partners.length ? `<div class="small muted" style="padding:10px 10px 4px;font-weight:700">RECENT CHATS</div>` + partners.map(p => personItemHtml(p, false)).join('') : ''}
+      ${!S.savedContacts.length && !partners.length ? `<div class="empty-state"><div class="big">👥</div><h3>No contacts yet</h3><p>Find people by @username or phone number above, then save them here. Private accounts can only be found by their exact phone number.</p></div>` : ''}`;
+  } else if (res.length){
+    body = res.map(p => personItemHtml(p, false, true)).join('');
+  } else if (isPhoneQ){
+    body = `<div class="invite-card"><div style="font-size:30px">📩</div>
+      <h3 style="margin:6px 0">Not on SynQ yet</h3>
+      <p class="small muted" style="line-height:1.55">No SynQ account uses <strong>${esc(q)}</strong> yet. Invite them — when they join with this number, you will find each other instantly.</p>
+      <div style="margin-top:10px">
+        <button class="btn primary sm" data-act="invite-share">Share invite</button>
+        <button class="btn sm" data-act="invite-copy">Copy invite link</button>
+      </div></div>`;
+  } else {
+    body = `<div class="empty-state"><div class="big">🙂</div><h3>Nobody found</h3><p>No public SynQ account matches that search. Tip: private accounts appear only when you search their exact phone number.</p></div>`;
+  }
   return `
-    <div class="list-head"><h2>Contacts</h2><div class="sub">Real people on SynQ</div></div>
-    ${searchBoxHtml('peopleSearch', S.peopleSearch, 'Search by name or @username…')}
-    <div class="list-scroll">
-      ${res === null ? `<div class="empty-state"><div class="big">🔍</div><h3>Find your people</h3><p>Search by name or username. Everyone listed here is a real SynQ account.</p></div>`
-      : res.length ? res.map(personItemHtml).join('')
-      : `<div class="empty-state"><div class="big">🙂</div><h3>Nobody found</h3><p>No SynQ user matches that search yet. As more people join, they will appear here.</p></div>`}
-    </div>`;
+    <div class="list-head"><h2>Contacts</h2><div class="sub">People you know on SynQ</div></div>
+    ${searchBoxHtml('peopleSearch', S.peopleSearch, 'Find by @username or phone number…')}
+    <div style="padding:0 12px 10px"><button class="btn block" data-act="import-contacts">📇 Import from Phone Contacts</button></div>
+    <div class="list-scroll">${body}</div>`;
 }
-function personItemHtml(p){
+function personItemHtml(p, saved, isResult){
   const seen = lastSeenText(p.last_seen_at);
+  const isSaved = saved || S.savedContacts.some(x => x.id === p.id);
   return `
   <div class="conv-item" data-act="open-person" data-id="${p.id}" role="button" tabindex="0">
     ${avatarHtml(p, 48, true)}
     <div class="conv-meta">
       <div class="conv-top"><span class="conv-name">${esc(p.display_name)}</span></div>
-      <div class="conv-preview">${esc(p.username ? '@' + p.username : (p.about || 'SynQ user'))}</div>
+      <div class="conv-preview">${esc(p.username ? '@' + p.username : 'SynQ user')}${p.is_public === false ? ' · Private' : ''}</div>
     </div>
-    ${seen ? `<span class="small muted" style="flex:none">${esc(seen === 'Online' ? '🟢' : seen)}</span>` : ''}
+    ${isResult ? `<button class="btn sm ${isSaved ? '' : 'primary'}" data-act="${isSaved ? 'unsave-contact' : 'save-contact'}" data-id="${p.id}" style="flex:none">${isSaved ? 'Saved ✓' : 'Save'}</button>`
+      : (seen ? `<span class="small muted" style="flex:none">${esc(seen === 'Online' ? '🟢' : seen)}</span>` : '')}
   </div>`;
 }
 function aiListHtml(){
-  return simpleListHtml('SynQ AI', 'On-device assistant', `
+  return simpleListHtml('SynQ AI', 'Cloud assistant', `
     <div style="padding:0 var(--sp-2)">
       <div class="card" style="margin:0 0 var(--sp-3)">
-        <h3>🤖 Runs on this device</h3>
-        <p class="small muted" style="line-height:1.6">SynQ AI is a small built-in helper that answers right here in your browser — quick maths, time and date, and how SynQ features work. It is <strong>not</strong> a cloud AI and nothing you type here leaves the device or is stored on the server.</p>
+        <h3>🤖 Powered by NVIDIA AI</h3>
+        <p class="small muted" style="line-height:1.6">SynQ AI is a real cloud assistant. Ask anything, attach a <strong>photo</strong> for image understanding, or a <strong>file up to 20 MB</strong> (PDF, DOCX, TXT, CSV, code) and ask questions about it. Attachments are uploaded privately and deleted after the answer.</p>
       </div>
       <button class="btn block" data-act="clear-ai">Clear this conversation</button>
     </div>`);
@@ -1669,7 +1838,7 @@ function settingsListHtml(){
             <div style="min-width:0">
               <div style="font-weight:800;font-size:var(--fs-md);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.display_name || 'SynQ User')}</div>
               <div class="small muted">${esc(p.username ? '@' + p.username : 'No username set')}</div>
-              <div style="margin-top:5px">${p.is_guest ? '<span class="badge guest">Guest account</span>' : '<span class="badge reg">Registered account</span>'}</div>
+              <div style="margin-top:5px">${p.is_guest ? '<span class="badge guest">Guest account</span>' : '<span class="badge reg">Registered account</span>'} <span class="badge ${p.is_public === false ? 'guest' : 'reg'}">${p.is_public === false ? 'Private' : 'Public'}</span></div>${p.thought_status ? `<div style="margin-top:6px"><span class="thought-pill">${esc(p.thought_status)}</span></div>` : ''}
             </div>
           </div>
           ${p.about ? `<p class="small muted" style="margin-top:var(--sp-3);line-height:1.55">${esc(p.about)}</p>` : ''}
@@ -1689,7 +1858,7 @@ function mainHtml(){
   if (S.view === 'ai') return aiMainHtml();
   if (S.view === 'voice') return voiceMainHtml();
   if (S.view === 'ghost') return S.openRoomId ? roomMainHtml() : ghostLandingHtml();
-  if (S.view === 'settings') return settingsMainHtml();
+  if (S.view === 'settings'){ setTimeout(fillStorageInfo, 30); return settingsMainHtml(); }
   return '';
 }
 function welcomeHtml(big, title, text){
@@ -1735,9 +1904,35 @@ function chatMainHtml(){
       <div class="who"><div class="nm">${esc(convTitle(conv))}</div><div class="st">${esc(status)}</div></div>
       <button class="icon-btn" data-act="conv-menu" aria-label="Conversation options">${I.dots}</button>
     </div>
-    <div class="msgs" id="msgs">${S.loadingMsgs ? msgsSkeletonHtml() : messagesHtml()}</div>
+    ${S.inChatQ !== null && S._searchOpen ? inChatSearchBarHtml() : ''}
+    <div class="msgs wp-${esc(conv.myTheme || prefs.wallpaper || 'default')}" id="msgs">${S.loadingMsgs ? msgsSkeletonHtml() : messagesHtml()}</div>
     ${typingBarHtml()}
+    <div id="replyBarSlot">${replyBarHtml()}</div>
+    ${blockedBarHtml(conv)}
     ${composerHtml('c:' + conv.id, 'Message ' + convTitle(conv) + '…')}`;
+}
+function inChatSearchBarHtml(){
+  const n = S.inChatHits.length;
+  const label = S.inChatQ ? (n ? (Math.min(S.inChatIdx + 1, n) + '/' + n) : '0/0') : '';
+  return `<div class="chat-search-bar">
+    <input id="inChatSearch" type="search" placeholder="Search in this chat…" value="${esc(S.inChatQ)}" aria-label="Search in this chat">
+    <span class="cnt">${esc(label)}</span>
+    <button class="icon-btn" data-act="search-prev" aria-label="Previous match">↑</button>
+    <button class="icon-btn" data-act="search-next" aria-label="Next match">↓</button>
+    <button class="icon-btn" data-act="search-close" aria-label="Close search">✕</button>
+  </div>`;
+}
+function replyBarHtml(){
+  if (!S.replyTo) return '';
+  return `<div class="reply-bar" id="replyBar"><span>↩</span><span class="rb-t">${esc(S.replyTo.preview)}</span>
+    <button class="icon-btn" data-act="reply-cancel" aria-label="Cancel reply">✕</button></div>`;
+}
+function blockedBarHtml(conv){
+  if (!conv || conv.is_group) return '';
+  const peer = convPeerProfile(conv);
+  if (peer && S.blockedIds.has(peer.id))
+    return `<div class="blocked-bar">You blocked this contact · <button class="linklike" data-act="unblock" data-id="${esc(peer.id)}">Unblock</button></div>`;
+  return '';
 }
 function tickHtml(m, conv){
   if (m._failed) return '<span class="ticks" title="Failed — tap to retry">⚠</span>';
@@ -1775,11 +1970,13 @@ function messageRowHtml(m){
   }
   const act = m._failed
     ? `data-act="retry-msg" data-id="${m.id}" role="button" title="Tap to retry"`
-    : (mine && !m._pending ? `data-act="msg-menu" data-id="${m.id}" role="button" title="Message options — tap for menu"` : '');
+    : (!m._pending ? `data-act="msg-menu" data-id="${m.id}" role="button" title="Message options — tap for menu"` : '');
+  const ct = conv && !conv.is_group ? (conv.myTheme || prefs.wallpaper || 'default') : 'default';
   return `
   <div class="msg-row ${mine ? 'me' : ''}" data-day="${esc(dl)}">
-    <div class="bubble ${mine ? 'me' : 'them'} ${m._pending ? 'pending' : ''}" data-mid="${m.id}" ${act}>
+    <div class="bubble ${mine ? 'me' : 'them'} ${m._pending ? 'pending' : ''} ct-${esc(ct)}" data-mid="${m.id}" ${act}>
       ${showSender ? `<div class="sender">${esc(senderProfile ? senderProfile.display_name : 'Member')}</div>` : ''}
+      ${m.reply_preview ? `<div class="quote-block">${esc(m.reply_preview)}</div>` : ''}
       ${bubbleBodyHtml(m)}
       <div class="bmeta"><span>${esc(fmtTime(m.created_at))}</span>${mine ? tickHtml(m, conv) : ''}</div>
     </div>
@@ -1900,14 +2097,25 @@ function aiMainHtml(){
     <div class="chat-head">
       ${backBtnHtml()}
       <div class="avatar" style="width:42px;height:42px;font-size:19px">🤖</div>
-      <div class="who"><div class="nm">SynQ AI</div><div class="st">On-device assistant · nothing leaves this browser</div></div>
+      <div class="who"><div class="nm">SynQ AI</div><div class="st">Powered by NVIDIA AI · Photos & files up to 20 MB</div></div>
     </div>
     <div class="msgs" id="msgs">${aiMessagesHtml()}</div>
-    ${composerHtml('ai', 'Ask SynQ AI… (try “12 x 8”)')}`;
+    <div id="aiChipSlot">${aiChipHtml()}</div>
+    <form class="composer" id="composerForm" data-context="ai">
+      <button class="attach-btn" type="button" data-act="ai-attach" aria-label="Attach a photo or file">${I.clip}</button>
+      <input type="file" id="aiFile" class="hidden" accept="image/*,.pdf,.docx,.txt,.md,.csv,.json,.js,.ts,.py,.java,.c,.cpp,.html,.css,.mp3,.wav,.ogg,.mp4,.webm" aria-hidden="true" tabindex="-1">
+      <div class="cbox"><textarea id="composerInput" rows="1" maxlength="4000" placeholder="Ask SynQ AI, or attach a photo/file…" aria-label="Message">${esc(S.drafts['ai'] || '')}</textarea></div>
+      <button class="send-btn" type="submit" aria-label="Send message">${I.send}</button>
+    </form>`;
+}
+function aiChipHtml(){
+  if (!S.aiFile) return '';
+  return `<div class="ai-chip"><span>📎</span><span class="n">${esc(S.aiFile.name)}</span><span class="muted small">${esc(humanSize(S.aiFile.size))}</span>
+    <button class="icon-btn" data-act="ai-file-remove" aria-label="Remove attachment">✕</button></div>`;
 }
 function aiMessagesHtml(){
   if (!S.aiMsgs.length)
-    return `<div class="empty-state"><div class="big">🤖</div><h3>Ask me something</h3><p>Quick maths, the time or date, or how Ghost Rooms work. I run entirely on this device.</p></div>`;
+    return `<div class="empty-state"><div class="big">🤖</div><h3>Ask me anything</h3><p>A real cloud AI. Attach a photo and ask about it, or a document up to 20 MB and ask questions from it.</p></div>`;
   let html = '';
   for (let i = 0; i < S.aiMsgs.length; i++){
     const m = S.aiMsgs[i];
@@ -1915,7 +2123,8 @@ function aiMessagesHtml(){
     html += `
     <div class="msg-row ${mine ? 'me' : ''}">
       <div class="bubble ${mine ? 'me' : 'them'}">
-        <div class="btext">${esc(m.body)}</div>
+        ${m.fileName ? `<div class="ai-chip" style="margin:0 0 6px"><span>📎</span><span class="n">${esc(m.fileName)}</span></div>` : ''}
+        ${mine ? `<div class="btext">${esc(m.body)}</div>` : `<div class="btext md">${mdLite(m.body)}</div>`}
         <div class="bmeta"><span>${esc(fmtTime(m.ts))}</span>
         ${mine ? '' : `<button class="linklike" data-act="ai-copy" data-idx="${i}" style="font-size:10.5px;color:inherit;opacity:.85">Copy</button>`}</div>
       </div>
@@ -1950,19 +2159,88 @@ function aiReply(text){
   if (low.includes('guest')) return 'Guest Mode gives you a real SynQ account without sign-up: chats are stored in the cloud under your guest session. Convert to an email account from Settings and everything carries over.';
   return 'I am a small on-device helper, so my skills are limited: try maths like “45 + 67”, ask me the time or date, or ask how Ghost Rooms work.';
 }
-function sendAi(){
-  const ta = $('#composerInput'); if (!ta) return;
-  const body = ta.value.trim(); if (!body) return;
-  ta.value = ''; S.drafts['ai'] = ''; autoGrow(ta); ta.focus();
-  S.aiMsgs.push({ from: 'me', body, ts: Date.now() });
-  renderMain();
-  const reply = aiReply(body);
-  setTimeout(()=>{
-    S.aiMsgs.push({ from: 'ai', body: reply, ts: Date.now() });
-    saveAi();
-    if (S.view === 'ai') renderMain();
-  }, 450);
+function mdLite(src){
+  let s = esc(String(src || ''));
+  const blocks = [];
+  s = s.replace(/```[a-z]*\n?([\s\S]*?)```/g, (m, c) => { blocks.push(c); return '\u0001' + (blocks.length - 1) + '\u0001'; });
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|\W)\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  s = s.split('\n').map(line => {
+    const tr = line.trim();
+    if (/^\u0001\d+\u0001$/.test(tr)) return line;
+    if (/^[-*•]\s+/.test(tr)) return '• ' + tr.replace(/^[-*•]\s+/, '');
+    if (/^#{1,3}\s+/.test(tr)) return '<strong>' + tr.replace(/^#{1,3}\s+/, '') + '</strong>';
+    return line;
+  }).join('<br>');
+  s = s.replace(/\u0001(\d+)\u0001/g, (m, i) => '<pre>' + blocks[Number(i)] + '</pre>');
+  return s;
+}
+const AI_MAX = 20 * 1024 * 1024;
+async function aiAttach(file){
+  if (!file) return;
+  if (file.size > AI_MAX){ toast('That file is ' + humanSize(file.size) + ' — SynQ AI accepts files up to 20 MB'); return; }
+  const path = me() + '/' + crypto.randomUUID() + '-' + file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  showUpBar('Uploading ' + file.name, 0);
+  try {
+    const { data: sess } = await sb.auth.getSession();
+    const token = sess && sess.session ? sess.session.access_token : '';
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', SUPABASE_URL + '/storage/v1/object/ai-uploads/' + path);
+      xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+      xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.upload.onprogress = e => { if (e.lengthComputable) showUpBar('Uploading ' + file.name, (e.loaded / e.total) * 100); };
+      xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve() : reject(new Error('upload ' + xhr.status));
+      xhr.onerror = () => reject(new Error('upload failed'));
+      xhr.send(file);
+    });
+    const { data, error } = await sb.storage.from('ai-uploads').createSignedUrl(path, 900);
+    if (error || !data) throw new Error('signed url failed');
+    S.aiFile = { name: file.name, mime: file.type || 'application/octet-stream', size: file.size, signedUrl: data.signedUrl, path };
+    hideUpBar();
+    renderMain();
+    toast('Attached — type your question and press send');
+  } catch(e) {
+    console.error(e); hideUpBar();
+    toast('Upload failed — check your connection and try again');
+  }
+}
+async function sendAi(){
+  const ta = $('#composerInput'); if (!ta || S.aiBusy) return;
+  const body = ta.value.trim();
+  const file = S.aiFile;
+  if (!body && !file) return;
+  ta.value = ''; S.drafts['ai'] = ''; autoGrow(ta);
+  S.aiMsgs.push({ from: 'me', body: body || 'Please look at this file and tell me about it.', fileName: file ? file.name : null, ts: Date.now() });
+  S.aiFile = null;
+  S.aiBusy = true;
+  const thinking = { from: 'ai', body: 'Thinking…', ts: Date.now(), _thinking: true };
+  S.aiMsgs.push(thinking);
+  renderMain(); scrollMsgsToBottom();
+  try {
+    const history = S.aiMsgs.filter(m => !m._thinking).slice(-9, -1)
+      .map(m => ({ role: m.from === 'me' ? 'user' : 'assistant', content: m.body }));
+    const r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: body, history, ...(file ? { fileUrl: file.signedUrl, fileMime: file.mime, fileName: file.name } : {}) }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.error === 'AI_NOT_CONFIGURED')
+      thinking.body = 'AI is not switched on yet. The site owner needs to add the NVIDIA_API_KEY in Vercel → Settings → Environment Variables and redeploy (one step — see AI_SETUP.md in the project).';
+    else if (j.error === 'FILE_FETCH_FAILED')
+      thinking.body = 'I could not fetch that attachment in time — please attach it again and resend.';
+    else if (j.error)
+      thinking.body = 'The assistant could not answer just now. Please try again in a moment.';
+    else
+      thinking.body = j.text || 'I could not generate a reply just now — please try again.';
+  } catch(e) {
+    thinking.body = 'Network trouble reaching the assistant — check your connection and try again.';
+  }
+  delete thinking._thinking;
+  S.aiBusy = false;
   saveAi();
+  if (file && file.path){ sb.storage.from('ai-uploads').remove([file.path]).then(() => {}, () => {}); }
+  if (S.view === 'ai') renderMain();
 }
 /* ---- voice (deferred) ---- */
 function voiceMainHtml(){
@@ -1979,22 +2257,38 @@ function voiceMainHtml(){
 function settingsMainHtml(){
   const p = S.profile || {};
   const u = S.user || {};
+  const isPublic = p.is_public !== false;
+  const blockedRows = (S.blockedList || []).map(r => {
+    const bp = S.profiles.get(r.blocked_id);
+    return `<div class="srow"><div class="sic">🚫</div><div class="slab"><div class="t">${esc(bp ? bp.display_name : 'SynQ user')}</div><div class="d">${esc(bp && bp.username ? '@' + bp.username : '')}</div></div>
+      <button class="btn sm" data-act="unblock" data-id="${esc(r.blocked_id)}">Unblock</button></div>`;
+  }).join('');
   return `
   <div class="main-scroll">
-    <div class="hero" style="padding-top:var(--sp-2)">
-      <h2>Settings</h2>
-      <p>Profile, account and preferences</p>
-    </div>
-    <div class="card">
-      <h3>Profile</h3>
-      <div style="display:flex;gap:var(--sp-3);align-items:center;margin-bottom:var(--sp-3)">
-        ${avatarHtml(p, 56)}
-        <div>
-          <label class="btn sm" for="avatarFile" style="cursor:pointer">Change avatar</label>
-          <input id="avatarFile" type="file" accept="image/*" class="hidden">
-          <div class="small muted" style="margin-top:4px">Image, max 5 MB — you can crop it after choosing</div>
-        </div>
+    <div class="you-head">
+      <div>
+        <span class="thought-pill" data-act="thought-edit" role="button" tabindex="0" title="Tap to edit your thought">${esc(p.thought_status || '💭 Share a thought…')}</span>
       </div>
+      <div class="avwrap">
+        ${avatarHtml(p, 84)}
+        <span class="online-dot"></span>
+        <label class="edit-badge" for="avatarFile" title="Change avatar">+</label>
+        <input id="avatarFile" type="file" accept="image/*" class="hidden">
+      </div>
+      <h2 style="margin-top:8px">${esc(p.display_name || 'SynQ User')} <span style="color:#25d366;font-size:14px">●</span></h2>
+      <p class="muted small">${esc(p.username ? '@' + p.username : 'No username set')} · <span class="badge ${isPublic ? 'reg' : 'guest'}">${isPublic ? 'Public account' : 'Private account'}</span></p>
+      <div style="margin-top:10px;display:flex;gap:8px;justify-content:center">
+        <button class="btn sm" data-act="settings-search-toggle" aria-label="Search settings">🔍 Search settings</button>
+        <button class="btn sm" data-act="invite-share">↗ Share / Invite</button>
+        <button class="btn sm" data-act="edit-profile-jump">✎ Edit profile</button>
+      </div>
+      <div id="settingsSearchWrap" class="${S._settingsSearch ? '' : 'hidden'}" style="margin-top:10px">
+        <input id="settingsSearch" type="search" placeholder="Search settings…" value="${esc(S.settingsQ)}" style="width:100%;border:1.5px solid var(--border);border-radius:999px;padding:8px 14px;background:var(--surface);color:var(--text)">
+      </div>
+    </div>
+
+    <div class="card" id="editProfileCard" data-search="edit profile name username about phone thought avatar">
+      <h3>Profile</h3>
       <div class="field"><label for="setName">Display name</label>
         <input id="setName" maxlength="40" value="${esc(p.display_name || '')}"></div>
       <div class="field"><label for="setUsername">Username</label>
@@ -2002,10 +2296,17 @@ function settingsMainHtml(){
         <div class="hint">3–24 characters: lowercase letters, numbers, dot or underscore. Leave empty for none.</div></div>
       <div class="field"><label for="setAbout">About</label>
         <textarea id="setAbout" rows="2" maxlength="120">${esc(p.about || '')}</textarea></div>
+      <div class="field"><label for="setThought">Thought / status</label>
+        <input id="setThought" maxlength="60" placeholder="e.g. Building something new ✨" value="${esc(p.thought_status || '')}">
+        <div class="hint">Shown as a little bubble above your avatar.</div></div>
+      <div class="field"><label for="setPhone">Phone number (optional)</label>
+        <input id="setPhone" type="tel" maxlength="16" placeholder="+91 98765 43210" value="${esc(p.phone || '')}">
+        <div class="hint">Lets people find you by number — the only way a Private account can be found. Never shown publicly.</div></div>
       <div id="profileErr"></div>
       <button class="btn primary block" data-act="save-profile">Save profile</button>
     </div>
-    <div class="card">
+
+    <div class="card" data-search="account status email google upgrade log out registered guest">
       <h3>Account</h3>
       <div class="kv"><span class="k">Status</span><span class="v">${p.is_guest ? 'Guest account' : 'Registered account'}</span></div>
       <div class="kv"><span class="k">Email</span><span class="v">${esc(u.email || '— (guest, no email yet)')}</span></div>
@@ -2025,19 +2326,23 @@ function settingsMainHtml(){
       ` : ''}
       <button class="btn danger block" data-act="logout" style="margin-top:var(--sp-3)">Log out</button>
     </div>
-    <div class="card">
-      <h3>Preferences</h3>
-      <div class="kv"><span class="k">Appearance</span>
-        <span class="seg" style="min-width:170px">
-          <button data-act="theme-set" data-theme-val="light" class="${prefs.theme !== 'dark' ? 'on' : ''}">☀️ Light</button>
-          <button data-act="theme-set" data-theme-val="dark" class="${prefs.theme === 'dark' ? 'on' : ''}">🌙 Dark</button>
-        </span></div>
-      <div class="kv"><span class="k">Notifications</span>
-        <label class="switch"><input type="checkbox" id="notifToggle" ${prefs.notif ? 'checked' : ''}><span class="track"></span></label></div>
-      <p class="small muted" style="line-height:1.6">Appearance and notification preferences are stored on this device only. SynQ 2.0 does not send push notifications yet, so the notification switch is a saved preference, not an active alert system.</p>
+
+    <div class="card" data-search="privacy public private account blocked disappearing messages default">
+      <h3>Privacy</h3>
+      <div class="kv"><span class="k">Public account</span>
+        <label class="switch"><input type="checkbox" id="publicToggle" ${isPublic ? 'checked' : ''}><span class="track"></span></label></div>
+      <p class="small muted" style="line-height:1.6">Public: anyone can find you by name or @username. <strong>Private:</strong> you disappear from search — people can only reach you by your exact phone number.</p>
+      <div class="ssec">Blocked accounts</div>
+      ${blockedRows || '<p class="small muted">No blocked accounts. Block someone from their chat menu (⋮ → More → Block).</p>'}
+      <div class="ssec">Default disappearing messages</div>
+      <p class="small muted" style="line-height:1.6;margin-bottom:8px">Applied to new chats you start. Each chat can override it in its own ⋮ menu.</p>
+      <div style="text-align:center">
+        ${[0, 86400, 604800].map(v => `<button type="button" class="chip-btn ${prefs.defaultDisappear === v ? 'on' : ''}" data-act="def-disappear" data-v="${v}">${v === 0 ? 'Off' : v === 86400 ? '24 hours' : '7 days'}</button>`).join('')}
+      </div>
     </div>
-    <div class="card">
-      <h3>Chat Backup</h3>
+
+    <div class="card" data-search="chats backup google drive local json restore export">
+      <h3>Chats & Backup</h3>
       <p class="small muted" style="line-height:1.6;margin-bottom:var(--sp-3)">Back up your profile, DM conversations and joined Ghost Rooms as one <strong>synq-backup.json</strong> file. Google Drive backup asks for Drive permission only here, only for files SynQ itself creates — your normal Google sign-in is untouched.</p>
       <div class="kv"><span class="k">Google Drive</span><span class="v" id="lastBackup">${localStorage.getItem('synq_last_backup') ? 'Last backed up: ' + esc(new Date(localStorage.getItem('synq_last_backup')).toLocaleString()) : 'Not backed up yet'}</span></div>
       <button class="btn primary block" data-act="backup-drive" style="margin-top:var(--sp-2)">Back up to Google Drive</button>
@@ -2046,11 +2351,45 @@ function settingsMainHtml(){
       <div class="g-divider">or, works for everyone</div>
       <button class="btn block" data-act="backup-local">Download Local Backup (.json)</button>
     </div>
-    <div class="card">
-      <h3>About SynQ</h3>
-      <div class="kv"><span class="k">Version</span><span class="v">2.0.0</span></div>
+
+    <div class="card" data-search="appearance theme light dark wallpaper chat">
+      <h3>Appearance</h3>
+      <div class="kv"><span class="k">Theme</span>
+        <span class="seg" style="min-width:170px">
+          <button data-act="theme-set" data-theme-val="light" class="${prefs.theme !== 'dark' ? 'on' : ''}">☀️ Light</button>
+          <button data-act="theme-set" data-theme-val="dark" class="${prefs.theme === 'dark' ? 'on' : ''}">🌙 Dark</button>
+        </span></div>
+      <div class="ssec">Default chat wallpaper</div>
+      <div style="text-align:center">
+        ${CHAT_THEMES.map(([k, l]) => `<button type="button" class="chip-btn ${(prefs.wallpaper || 'default') === k ? 'on' : ''}" data-act="wallpaper-set" data-v="${k}">${l}</button>`).join('')}
+      </div>
+      <p class="small muted" style="line-height:1.6;margin-top:8px">Used for chats that do not have their own theme (set one per chat from its ⋮ menu).</p>
+    </div>
+
+    <div class="card" data-search="notifications sound alerts">
+      <h3>Notifications</h3>
+      <div class="kv"><span class="k">Notifications</span>
+        <label class="switch"><input type="checkbox" id="notifToggle" ${prefs.notif ? 'checked' : ''}><span class="track"></span></label></div>
+      <div class="kv"><span class="k">Message sound</span>
+        <label class="switch"><input type="checkbox" id="soundToggle" ${prefs.sound ? 'checked' : ''}><span class="track"></span></label></div>
+      <p class="small muted" style="line-height:1.6">Preferences are stored on this device. SynQ does not send push notifications yet; the sound plays a soft beep for new messages while the app is open.</p>
+    </div>
+
+    <div class="card" data-search="storage data cache clear space">
+      <h3>Storage & Data</h3>
+      <div class="kv"><span class="k">On this device</span><span class="v" id="storageInfo">Calculating…</span></div>
+      <button class="btn block" data-act="clear-cache" style="margin-top:var(--sp-2)">Clear local cache</button>
+      <p class="small muted" style="line-height:1.6;margin-top:8px">Clears cached files and the on-device AI history on this browser. Your account, chats and cloud data are not touched.</p>
+    </div>
+
+    <div class="card" data-search="help legal privacy policy terms version about invite friend share">
+      <h3>Help & Legal</h3>
+      <div class="srow" data-act="open-privacy"><div class="sic">🔒</div><div class="slab"><div class="t">Privacy Policy</div></div><span class="chev">›</span></div>
+      <div class="srow" data-act="open-terms"><div class="sic">📄</div><div class="slab"><div class="t">Terms of Service</div></div><span class="chev">›</span></div>
+      <div class="srow" data-act="invite-share"><div class="sic">💌</div><div class="slab"><div class="t">Invite a Friend</div><div class="d">Share SynQ with someone you like</div></div><span class="chev">›</span></div>
+      <div class="kv" style="margin-top:var(--sp-2)"><span class="k">Version</span><span class="v">2.1.0</span></div>
       <div class="kv"><span class="k">Tagline</span><span class="v">Talk freely. Vanish softly.</span></div>
-      <p class="small muted" style="line-height:1.6;margin-top:var(--sp-2)">Accounts, messages and Ghost Rooms are stored in the SynQ cloud (Supabase) and protected by row-level security — you can only ever see conversations you belong to. SynQ AI runs entirely on this device. Voice mode is deferred and not built.</p>
+      <p class="small muted" style="line-height:1.6;margin-top:var(--sp-2)">Accounts, messages and Ghost Rooms live in the SynQ cloud (Supabase) behind row-level security — you only ever see conversations you belong to. SynQ AI is powered by NVIDIA AI in the cloud. Voice mode is deferred and not built.</p>
     </div>
   </div>`;
 }
@@ -2064,9 +2403,15 @@ async function saveProfile(){
   if (name.length > 40) return fail('Display name must be 40 characters or less.');
   if (about.length > 120) return fail('About must be 120 characters or less.');
   if (usernameRaw && !/^[a-z0-9_.]{3,24}$/.test(usernameRaw)) return fail('Username must be 3–24 characters: lowercase letters, numbers, dot or underscore.');
-  const patch = { display_name: name, username: usernameRaw || null, about };
+  const phoneRaw = ($('#setPhone') ? $('#setPhone').value : '').replace(/[\s-]/g, '');
+  if (phoneRaw && !/^\+?\d{7,15}$/.test(phoneRaw)) return fail('Phone number looks wrong — use digits with an optional country code, e.g. +919876543210.');
+  const thought = ($('#setThought') ? $('#setThought').value : '').trim();
+  if (thought.length > 60) return fail('Thought must be 60 characters or less.');
+  const patch = { display_name: name, username: usernameRaw || null, about,
+    phone: phoneRaw || null, thought_status: thought || null };
   const { error } = await sb.from('profiles').update(patch).eq('id', me());
   if (error){
+    if (/profiles_phone_unique/i.test(error.message || '')) return fail('That phone number is already linked to another SynQ account.');
     if (/profiles_username_unique|duplicate/i.test(error.message || '')) return fail('That username is already taken.');
     console.error(error); return fail('Could not save your profile. Please try again.');
   }
@@ -2172,16 +2517,295 @@ async function saveAvatarCrop(){
 
 /* ================= people search ================= */
 const runPeopleSearch = debounce(async () => {
-  const q = S.peopleSearch.trim().replace(/[%_,()]/g, ' ').trim();
-  let query = sb.from('profiles').select('*').neq('id', me())
-    .order('last_seen_at', { ascending: false, nullsFirst: false }).limit(30);
-  if (q) query = query.or(`display_name.ilike.%${q}%,username.ilike.%${q}%`);
-  const { data, error } = await query;
-  if (error){ console.error(error); return; }
+  const q = S.peopleSearch.trim();
+  if (q.length < 2){ S.peopleResults = null; if (S.view === 'find') renderList(); return; }
+  const { data, error } = await sb.rpc('find_user', { p_query: q });
+  if (error){ console.error(error); S.peopleResults = []; if (S.view === 'find') renderList(); return; }
   S.peopleResults = data || [];
   (data || []).forEach(p => S.profiles.set(p.id, p));
   if (S.view === 'find') renderList();
-}, 200);
+}, 250);
+async function loadSavedContacts(){
+  const { data } = await sb.from('user_contacts').select('contact_user_id, saved_name').eq('owner_id', me());
+  const ids = (data || []).map(r => r.contact_user_id);
+  await ensureProfiles(ids);
+  S.savedContacts = ids.map(id => S.profiles.get(id)).filter(Boolean);
+}
+async function loadBlocked(){
+  const { data } = await sb.from('blocked_users').select('blocked_id, created_at').eq('blocker_id', me());
+  S.blockedList = data || [];
+  S.blockedIds = new Set(S.blockedList.map(r => r.blocked_id));
+  await ensureProfiles([...S.blockedIds]);
+}
+async function saveContact(id){
+  const { error } = await sb.from('user_contacts').insert({ owner_id: me(), contact_user_id: id });
+  if (error){ toast('Could not save that contact'); return; }
+  await loadSavedContacts(); renderList(); toast('Contact saved');
+}
+async function unsaveContact(id){
+  await sb.from('user_contacts').delete().eq('owner_id', me()).eq('contact_user_id', id);
+  await loadSavedContacts(); renderList(); toast('Contact removed');
+}
+async function importPhoneContacts(){
+  if (!('contacts' in navigator) || !navigator.contacts || !navigator.contacts.select){
+    toast('Contact import works in Chrome on Android. On other browsers, find people by @username or phone number above.');
+    return;
+  }
+  try {
+    const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+    let found = 0;
+    for (const c of picked || []){
+      const tel = (c.tel || [])[0]; if (!tel) continue;
+      const { data } = await sb.rpc('find_user', { p_query: tel });
+      if (data && data.length){
+        found++;
+        const p = data[0];
+        S.profiles.set(p.id, p);
+        await sb.from('user_contacts').upsert({ owner_id: me(), contact_user_id: p.id, saved_name: (c.name || [])[0] || null });
+      }
+    }
+    await loadSavedContacts(); renderList();
+    toast(found ? `Imported — ${found} of your contacts are on SynQ` : 'None of those contacts are on SynQ yet — invite them!');
+  } catch(e) { /* user cancelled the picker */ }
+}
+function inviteText(){
+  return { title: 'SynQ', text: 'Join me on SynQ — Talk freely. Vanish softly. ' + location.origin, url: location.origin };
+}
+async function shareInvite(){
+  const inv = inviteText();
+  if (navigator.share){ try { await navigator.share(inv); } catch(e) {} return; }
+  if (navigator.clipboard){ await navigator.clipboard.writeText(inv.text); toast('Invite link copied'); }
+}
+
+
+/* ================= SynQ 2.1: chat menu features ================= */
+function myMemberRow(convId){
+  return { conversation_id: convId, user_id: me() };
+}
+async function setMemberFields(conv, patch){
+  const { error } = await sb.from('conversation_members').update(patch)
+    .eq('conversation_id', conv.id).eq('user_id', me());
+  if (error){ console.error(error); toast('Could not save that — try again'); return false; }
+  return true;
+}
+function openChatMenu(anchor){
+  const conv = S.convs.find(c => c.id === S.openConvId);
+  if (!conv) return;
+  const peer = convPeerProfile(conv);
+  const items = [];
+  if (peer) items.push({ label: 'View contact', fn: () => contactModal(peer) });
+  items.push({ label: 'Search in chat', fn: () => { S._searchOpen = true; renderMain(); const i = $('#inChatSearch'); if (i) i.focus(); } });
+  items.push({ label: 'Media, links & docs', fn: () => mediaModal('media') });
+  items.push({ label: conv.myMuted ? 'Unmute notifications' : 'Mute notifications', fn: async () => {
+    const v = !conv.myMuted;
+    if (await setMemberFields(conv, { muted: v })){ conv.myMuted = v; renderList(); toast(v ? 'Notifications muted for this chat' : 'Notifications unmuted'); }
+  } });
+  items.push({ label: 'Disappearing messages', fn: () => disappearingModal(conv) });
+  items.push({ label: 'Chat theme', fn: () => themeModal(conv) });
+  items.push({ label: 'More >', fn: () => openMoreMenu(anchor, conv, peer) });
+  openMenu(anchor, items);
+}
+function openMoreMenu(anchor, conv, peer){
+  const items = [
+    { label: 'Clear chat', fn: () => clearChatModal(conv) },
+    { label: 'Export chat', fn: () => exportChat(conv) },
+  ];
+  if (peer){
+    if (S.blockedIds.has(peer.id)) items.push({ label: 'Unblock ' + (peer.display_name || 'contact'), fn: () => unblockUser(peer.id) });
+    else items.push({ label: 'Block ' + (peer.display_name || 'contact'), danger: true, fn: () => blockUser(peer) });
+    items.push({ label: 'Report', danger: true, fn: () => reportModal(peer, conv) });
+  }
+  openMenu(anchor, items);
+}
+function disappearingModal(conv){
+  const cur = conv.disappearing_seconds || 0;
+  const opt = (v, label) => `<button type="button" class="chip-btn ${cur === v ? 'on' : ''}" data-act="disappear-set" data-v="${v}">${label}</button>`;
+  openModal(`
+    <h3>Disappearing messages</h3>
+    <p class="small muted" style="line-height:1.6;margin-bottom:var(--sp-3)">When on, messages in this chat stop showing after the chosen time — for everyone in the chat. The setting applies to this conversation and is saved on the server.</p>
+    <div style="text-align:center">${opt(0, 'Off')}${opt(86400, '24 hours')}${opt(604800, '7 days')}</div>
+    <div class="mrow"><button class="btn" data-act="modal-close">Close</button></div>`);
+}
+async function setDisappearing(conv, secs){
+  const { error } = await sb.rpc('set_disappearing', { p_conversation: conv.id, p_seconds: secs });
+  if (error){ console.error(error); toast('Could not change that setting'); return; }
+  conv.disappearing_seconds = secs;
+  closeModal(); toast(secs ? 'Disappearing messages on' : 'Disappearing messages off');
+  if (S.openConvId === conv.id) openConversation(conv.id);
+}
+const CHAT_THEMES = [
+  ['default', 'Default'], ['dots', 'Dots'], ['mint', 'Mint'], ['sunset', 'Sunset'], ['violet', 'Violet'], ['mono', 'Mono'],
+];
+function themeModal(conv){
+  const cur = conv.myTheme || prefs.wallpaper || 'default';
+  openModal(`
+    <h3>Chat theme</h3>
+    <p class="small muted" style="line-height:1.6;margin-bottom:var(--sp-3)">Wallpaper and bubble colour for this chat, saved to your account.</p>
+    <div style="text-align:center">${CHAT_THEMES.map(([k, l]) => `<button type="button" class="chip-btn ${cur === k ? 'on' : ''}" data-act="chat-theme-set" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="mrow"><button class="btn" data-act="modal-close">Close</button></div>`);
+}
+async function setChatTheme(conv, key){
+  const v = key === 'default' ? null : key;
+  if (await setMemberFields(conv, { chat_theme: v })){
+    conv.myTheme = v; closeModal(); renderMain(); renderList(); toast('Chat theme saved');
+  }
+}
+function clearChatModal(conv){
+  openModal(`
+    <h3>Clear this chat?</h3>
+    <p class="small muted" style="line-height:1.6">Messages in this conversation will be hidden for you. The other person keeps their copy. This cannot be undone.</p>
+    <div class="mrow">
+      <button class="btn" data-act="modal-close">Cancel</button>
+      <button class="btn danger" data-act="clear-chat-confirm" data-id="${conv.id}">Clear chat</button>
+    </div>`);
+}
+async function doClearChat(conv){
+  const now = new Date().toISOString();
+  if (await setMemberFields(conv, { cleared_at: now })){
+    conv.myClearedAt = now; conv.lastMsg = null; conv.unread = 0;
+    if (S.openConvId === conv.id){ S.messages = []; }
+    closeModal(); renderAll(); toast('Chat cleared');
+  }
+}
+function exportChat(conv){
+  const lines = ['SynQ chat with ' + convTitle(conv), 'Exported ' + new Date().toLocaleString(), ''];
+  for (const m of S.messages){
+    if (m.deleted_at) continue;
+    const who = m.sender_id === me() ? 'You' : convTitle(conv);
+    lines.push(`[${new Date(m.created_at).toLocaleString()}] ${who}: ${previewText(m.body)}`);
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'synq-chat-' + convTitle(conv).replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '.txt';
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Chat exported');
+}
+async function blockUser(peer){
+  const { error } = await sb.from('blocked_users').insert({ blocker_id: me(), blocked_id: peer.id });
+  if (error){ toast('Could not block — try again'); return; }
+  await loadBlocked(); renderMain(); renderList();
+  toast('Blocked. They can no longer message you.');
+}
+async function unblockUser(id){
+  await sb.from('blocked_users').delete().eq('blocker_id', me()).eq('blocked_id', id);
+  await loadBlocked(); renderAll(); toast('Unblocked');
+}
+function reportModal(peer, conv){
+  openModal(`
+    <h3>Report ${esc(peer.display_name || 'this user')}</h3>
+    <p class="small muted" style="line-height:1.6;margin-bottom:var(--sp-2)">Tell us what happened. Reports go to the SynQ team for review.</p>
+    <div class="field"><label for="reportReason">Reason</label>
+      <select id="reportReason">
+        <option>Spam</option><option>Harassment or bullying</option>
+        <option>Scam or fraud</option><option>Hate speech</option>
+        <option>Impersonation</option><option>Other</option>
+      </select></div>
+    <div class="mrow">
+      <button class="btn" data-act="modal-close">Cancel</button>
+      <button class="btn danger" data-act="report-submit" data-id="${esc(peer.id)}" data-conv="${esc(conv ? conv.id : '')}">Report</button>
+    </div>`);
+}
+async function submitReport(peerId, convId){
+  const reason = ($('#reportReason') || {}).value || 'Other';
+  const { error } = await sb.from('user_reports').insert({
+    reporter_id: me(), reported_user_id: peerId,
+    conversation_id: convId || null, reason });
+  if (error){ console.error(error); toast('Could not send the report — try again'); return; }
+  closeModal(); toast('Report submitted. Thank you — our team will review it.');
+}
+function mediaModal(tab){
+  S._mediaTab = tab || 'media';
+  const msgs = S.messages.filter(m => !m.deleted_at);
+  const media = [], files = [], links = [];
+  for (const m of msgs){
+    const img = parseImgBody(m.body); const f = parseFileBody(m.body);
+    if (img) media.push({ kind: 'img', url: img.url, m });
+    else if (f && (f.mime.startsWith('video/') || f.mime.startsWith('audio/'))) media.push({ kind: 'file', f, m });
+    else if (f) files.push({ f, m });
+    const urls = String(m.body || '').match(/https?:\/\/[^\s]+/g) || [];
+    urls.forEach(u => { if (!u.includes('/storage/v1/object/public/chat-media/')) links.push({ u, m }); });
+  }
+  const tabBtn = (k, l) => `<button class="btn sm ${S._mediaTab === k ? 'primary' : ''}" data-act="media-tab" data-tab="${k}">${l} (${k === 'media' ? media.length : k === 'files' ? files.length : links.length})</button>`;
+  let body = '';
+  if (S._mediaTab === 'media'){
+    body = media.length ? media.map(x => x.kind === 'img'
+      ? `<a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt="Shared media" style="width:31%;aspect-ratio:1;object-fit:cover;border-radius:10px;margin:1%"></a>`
+      : `<div class="mlink"><span>${fileIcon(x.f.name, x.f.mime)}</span><a href="${esc(x.f.url)}" target="_blank" rel="noopener">${esc(x.f.name)}</a><span class="muted small">${esc(humanSize(x.f.size))}</span></div>`).join('')
+      : '<p class="small muted">No photos, audio or video shared in this chat yet.</p>';
+  } else if (S._mediaTab === 'files'){
+    body = files.length ? files.map(x => `<div class="mlink"><span>${fileIcon(x.f.name, x.f.mime)}</span><a href="${esc(x.f.url)}" download="${esc(x.f.name)}">${esc(x.f.name)}</a><span class="muted small">${esc(humanSize(x.f.size))}</span></div>`).join('')
+      : '<p class="small muted">No documents shared in this chat yet.</p>';
+  } else {
+    body = links.length ? links.map(x => `<div class="mlink"><span>🔗</span><a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.u)}</a></div>`).join('')
+      : '<p class="small muted">No links shared in this chat yet.</p>';
+  }
+  openModal(`
+    <h3>Media, links & docs</h3>
+    <div class="media-tabs">${tabBtn('media', 'Media')}${tabBtn('files', 'Docs')}${tabBtn('links', 'Links')}</div>
+    <div style="max-height:52vh;overflow:auto">${body}</div>
+    <div class="mrow"><button class="btn" data-act="modal-close">Close</button></div>`);
+}
+/* in-chat search */
+function runInChatSearch(){
+  const q = S.inChatQ.trim().toLowerCase();
+  S.inChatHits = q ? S.messages.filter(m => !m.deleted_at && !parseImgBody(m.body) && !parseFileBody(m.body) && String(m.body || '').toLowerCase().includes(q)) : [];
+  S.inChatIdx = 0;
+  renderMain();
+  const inp = $('#inChatSearch');
+  if (inp){ inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  if (S.inChatHits.length) jumpToHit(0);
+}
+function jumpToHit(i){
+  if (!S.inChatHits.length) return;
+  S.inChatIdx = (i + S.inChatHits.length) % S.inChatHits.length;
+  const m = S.inChatHits[S.inChatIdx];
+  const bar = $('.chat-search-bar .cnt');
+  if (bar) bar.textContent = (S.inChatIdx + 1) + '/' + S.inChatHits.length;
+  const el = document.querySelector(`[data-mid="${CSS.escape(m.id)}"]`);
+  if (el){
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    const bub = el.closest('.bubble') || el;
+    bub.classList.add('flash'); setTimeout(() => bub.classList.remove('flash'), 1600);
+  }
+}
+/* reply / quote */
+function setReply(m){
+  const who = m.sender_id === me() ? 'You' : (S.profiles.get(m.sender_id) || {}).display_name || 'Message';
+  S.replyTo = { id: m.id, preview: (who + ': ' + previewText(m.body)).slice(0, 140) };
+  const slot = $('#replyBarSlot'); if (slot) slot.innerHTML = replyBarHtml();
+  const ta = $('#composerInput'); if (ta) ta.focus();
+}
+/* multi-select bulk actions */
+async function bulkSet(patch){
+  const ids = [...S.selectedConvs];
+  await Promise.all(ids.map(id => sb.from('conversation_members').update(patch).eq('conversation_id', id).eq('user_id', me())));
+  for (const c of S.convs){
+    if (!ids.includes(c.id)) continue;
+    if ('muted' in patch) c.myMuted = patch.muted;
+    if ('pinned' in patch) c.myPinned = patch.pinned;
+  }
+  sortConvs(); renderList();
+}
+function bulkDeleteModal(){
+  const n = S.selectedConvs.size;
+  openModal(`
+    <h3>Delete ${n} chat${n === 1 ? '' : 's'}?</h3>
+    <p class="small muted" style="line-height:1.6">They will be removed from your chat list. If a new message arrives in one of them later, it will reappear. The other person keeps their copy.</p>
+    <div class="mrow">
+      <button class="btn" data-act="modal-close">Cancel</button>
+      <button class="btn danger" data-act="bulk-delete-confirm">Delete</button>
+    </div>`);
+}
+async function doBulkDelete(){
+  const ids = [...S.selectedConvs];
+  const now = new Date().toISOString();
+  await Promise.all(ids.map(id => sb.from('conversation_members').update({ hidden_at: now }).eq('conversation_id', id).eq('user_id', me())));
+  S.convs = S.convs.filter(c => !ids.includes(c.id));
+  if (ids.includes(S.openConvId)) S.openConvId = null;
+  S.selectedConvs.clear(); S.selectMode = false;
+  closeModal(); renderAll(); toast('Chats deleted');
+}
 
 /* ================= modals: rooms & identity & contact ================= */
 function roomModalHtml(){
@@ -2266,9 +2890,14 @@ function contactModal(p){
       ${p.about ? `<p style="margin-top:var(--sp-3);line-height:1.6">${esc(p.about)}</p>` : ''}
       <p class="small muted" style="margin-top:var(--sp-2)">${esc(lastSeenText(p.last_seen_at) || '')}</p>
     </div>
+    ${p.thought_status ? `<div style="margin-top:var(--sp-3)"><span class="thought-pill">${esc(p.thought_status)}</span></div>` : ''}
     <div class="mrow">
       <button class="btn" data-act="modal-close">Close</button>
       <button class="btn primary" data-act="contact-dm" data-id="${p.id}">Message</button>
+    </div>
+    <div class="mrow">
+      <button class="btn sm" data-act="cm-block" data-id="${p.id}">${S.blockedIds.has(p.id) ? 'Unblock' : 'Block'}</button>
+      <button class="btn sm" data-act="cm-report" data-id="${p.id}">Report</button>
     </div>`);
 }
 
@@ -2290,7 +2919,7 @@ function goBack(){
 }
 
 /* ================= global events (delegated) ================= */
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const act = el.dataset.act;
@@ -2303,7 +2932,14 @@ document.addEventListener('click', e => {
     case 'nav': goView(el.dataset.view); break;
     case 'back': goBack(); break;
     case 'open-settings-main': S.mainOpen = true; renderMain(); break;
-    case 'open-conv': openConversation(el.dataset.id); break;
+    case 'open-conv': {
+      if (S.selectMode && S._lpAt && Date.now() - S._lpAt < 500){ S._lpAt = 0; break; }
+      if (S.selectMode){
+        const id = el.dataset.id;
+        if (S.selectedConvs.has(id)) S.selectedConvs.delete(id); else S.selectedConvs.add(id);
+        renderList(); break;
+      }
+      openConversation(el.dataset.id); break; }
     case 'open-person': startDm(el.dataset.id); break;
     case 'open-room': openRoom(el.dataset.id); break;
     case 'join-public': joinPublicRoom(el.dataset.id); break;
@@ -2329,14 +2965,7 @@ document.addEventListener('click', e => {
       if (navigator.clipboard) navigator.clipboard.writeText(code).then(()=> toast('Room code copied'), ()=> toast(code));
       else toast(code);
       break; }
-    case 'conv-menu': {
-      const conv = S.convs.find(c => c.id === S.openConvId);
-      const peer = conv ? convPeerProfile(conv) : null;
-      openMenu(el, [
-        ...(peer ? [{ label: 'View contact', fn: () => contactModal(peer) }] : []),
-        { label: 'Back to conversations', fn: () => goBack() },
-      ]);
-      break; }
+    case 'conv-menu': openChatMenu(el); break;
     case 'room-menu': {
       const room = openRoomById(S.openRoomId);
       const items = [
@@ -2364,7 +2993,13 @@ document.addEventListener('click', e => {
     case 'attach': { const f = $('#attachFile'); if (f) f.click(); break; }
     case 'msg-menu': {
       const m = S.messages.find(x => x.id === el.dataset.id);
-      if (m) openMenu(el, [{ label: 'Delete message', danger: true, fn: () => deleteMessage(m.id) }]);
+      if (m){
+        const items = [{ label: 'Reply', fn: () => setReply(m) }];
+        if (!parseImgBody(m.body) && !parseFileBody(m.body))
+          items.push({ label: 'Copy text', fn: () => { if (navigator.clipboard) navigator.clipboard.writeText(m.body).then(() => toast('Copied')); } });
+        if (m.sender_id === me()) items.push({ label: 'Delete message', danger: true, fn: () => deleteMessage(m.id) });
+        openMenu(el, items);
+      }
       break; }
     case 'gmsg-menu': {
       const m = S.roomMessages.find(x => x.id === el.dataset.id);
@@ -2385,6 +3020,64 @@ document.addEventListener('click', e => {
     case 'backup-drive': driveBackup(el); break;
     case 'restore-drive': driveRestore(el); break;
     case 'restore-download': if (window._lastDriveBackup) downloadJson(window._lastDriveBackup, 'synq-backup.json'); break;
+    case 'chat-filter': S.chatFilter = el.dataset.f; renderList(); break;
+    case 'select-enter': S.selectMode = true; S.selectedConvs.clear(); renderList(); break;
+    case 'select-exit': S.selectMode = false; S.selectedConvs.clear(); renderList(); break;
+    case 'bulk-pin': { const anyUnpinned = [...S.selectedConvs].some(id => { const c = S.convs.find(x => x.id === id); return c && !c.myPinned; }); bulkSet({ pinned: anyUnpinned }); toast(anyUnpinned ? 'Pinned' : 'Unpinned'); break; }
+    case 'bulk-mute': { const anyUnmuted = [...S.selectedConvs].some(id => { const c = S.convs.find(x => x.id === id); return c && !c.myMuted; }); bulkSet({ muted: anyUnmuted }); toast(anyUnmuted ? 'Muted' : 'Unmuted'); break; }
+    case 'bulk-read': {
+      for (const id of [...S.selectedConvs]){
+        const c = S.convs.find(x => x.id === id);
+        if (c && c.unread){ try { await sb.rpc('mark_conversation_read', { p_conversation: id }); } catch(e) {} c.unread = 0; }
+        else if (c){ try { await sb.from('conversation_members').update({ last_read_at: '1970-01-01T00:00:00Z' }).eq('conversation_id', id).eq('user_id', me()); } catch(e) {} }
+      }
+      if (![...S.selectedConvs].some(id => { const c = S.convs.find(x => x.id === id); return c && c.unread; })) toast('Marked — reopen Chats to refresh counts');
+      renderNav(); renderList(); break; }
+    case 'bulk-delete': if (S.selectedConvs.size) bulkDeleteModal(); else toast('Select at least one chat first'); break;
+    case 'bulk-delete-confirm': doBulkDelete(); break;
+    case 'save-contact': saveContact(el.dataset.id); break;
+    case 'unsave-contact': unsaveContact(el.dataset.id); break;
+    case 'import-contacts': importPhoneContacts(); break;
+    case 'invite-share': shareInvite(); break;
+    case 'invite-copy': { const inv = inviteText(); if (navigator.clipboard) navigator.clipboard.writeText(inv.text).then(() => toast('Invite link copied')); break; }
+    case 'disappear-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setDisappearing(conv, Number(el.dataset.v)); break; }
+    case 'chat-theme-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setChatTheme(conv, el.dataset.v); break; }
+    case 'clear-chat-confirm': { const conv = S.convs.find(c => c.id === el.dataset.id); if (conv) doClearChat(conv); break; }
+    case 'unblock': unblockUser(el.dataset.id); break;
+    case 'report-submit': submitReport(el.dataset.id, el.dataset.conv); break;
+    case 'cm-block': { const p = S.profiles.get(el.dataset.id); closeModal(); if (p){ if (S.blockedIds.has(p.id)) unblockUser(p.id); else blockUser(p); } break; }
+    case 'cm-report': { const p = S.profiles.get(el.dataset.id); if (p) reportModal(p, S.convs.find(c => c.id === S.openConvId) || null); break; }
+    case 'media-tab': mediaModal(el.dataset.tab); break;
+    case 'search-prev': jumpToHit(S.inChatIdx - 1); break;
+    case 'search-next': jumpToHit(S.inChatIdx + 1); break;
+    case 'search-close': S._searchOpen = false; S.inChatQ = ''; S.inChatHits = []; renderMain(); break;
+    case 'reply-cancel': S.replyTo = null; { const slot = $('#replyBarSlot'); if (slot) slot.innerHTML = ''; } break;
+    case 'thought-edit': {
+      openModal(`<h3>Your thought</h3>
+        <div class="field"><label for="thoughtInput">Thought / status (max 60 characters)</label>
+        <input id="thoughtInput" maxlength="60" value="${esc((S.profile || {}).thought_status || '')}" placeholder="e.g. Building something new ✨"></div>
+        <div class="mrow"><button class="btn" data-act="modal-close">Cancel</button>
+        <button class="btn primary" data-act="thought-save">Save</button></div>`);
+      break; }
+    case 'thought-save': {
+      const v = $('#thoughtInput').value.trim();
+      const { error } = await sb.from('profiles').update({ thought_status: v || null }).eq('id', me());
+      if (error){ toast('Could not save your thought'); break; }
+      S.profile.thought_status = v || null; S.profiles.set(me(), S.profile);
+      closeModal(); renderAll(); toast('Thought updated'); break; }
+    case 'settings-search-toggle': S._settingsSearch = !S._settingsSearch; renderMain(); { const i = $('#settingsSearch'); if (i) i.focus(); } break;
+    case 'edit-profile-jump': { const c = $('#editProfileCard'); if (c) c.scrollIntoView({ behavior: 'smooth' }); break; }
+    case 'def-disappear': prefs.defaultDisappear = Number(el.dataset.v); savePrefs(); renderMain(); toast('Default saved — it applies to new chats you start'); break;
+    case 'wallpaper-set': prefs.wallpaper = el.dataset.v; savePrefs(); renderMain(); toast('Default wallpaper saved'); break;
+    case 'open-privacy': window.open('/privacy.html', '_blank'); break;
+    case 'open-terms': window.open('/terms.html', '_blank'); break;
+    case 'clear-cache': {
+      try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch(e) {}
+      try { localStorage.removeItem('synq_ai_v2'); } catch(e) {}
+      S.aiMsgs = []; S.drafts = {};
+      toast('Local cache cleared'); fillStorageInfo(); break; }
+    case 'ai-attach': { const f = $('#aiFile'); if (f) f.click(); break; }
+    case 'ai-file-remove': S.aiFile = null; renderMain(); break;
     case 'theme-set': {
       /* Re-render in place without losing the reader's place: capture the
          scroll positions of both panels and restore them after render. */
@@ -2414,6 +3107,15 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'chatSearch'){ S.chatSearch = t.value; debounce(() => { if (S.view === 'chats') renderList(); }, 150)(); }
   if (t.id === 'peopleSearch'){ S.peopleSearch = t.value; runPeopleSearch(); }
+  if (t.id === 'inChatSearch'){ S.inChatQ = t.value; debounce(runInChatSearch, 300)(); }
+  if (t.id === 'settingsSearch'){
+    S.settingsQ = t.value;
+    const q = t.value.trim().toLowerCase();
+    $$('#mainPanel .card').forEach(card => {
+      const hay = ((card.dataset.search || '') + ' ' + card.textContent).toLowerCase();
+      card.style.display = !q || hay.includes(q) ? '' : 'none';
+    });
+  }
   if (t.id === 'roomSearch'){ S.roomSearch = t.value; debounce(() => { if (S.view === 'ghost') renderList(); }, 150)(); }
   if (t.id === 'composerInput'){
     const form = $('#composerForm');
@@ -2424,13 +3126,26 @@ document.addEventListener('input', e => {
   }
   if (t.id === 'notifToggle'){ prefs.notif = t.checked; savePrefs(); toast(t.checked ? 'Notification preference saved (device only)' : 'Notifications off (device preference)'); }
 });
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
+  if (e.target && e.target.id === 'publicToggle'){
+    const v = e.target.checked;
+    const { error } = await sb.from('profiles').update({ is_public: v }).eq('id', me());
+    if (error){ toast('Could not change privacy — try again'); e.target.checked = !v; return; }
+    S.profile.is_public = v; S.profiles.set(me(), S.profile);
+    renderList();
+    toast(v ? 'Public account — people can find you by name or @username' : 'Private account — only your exact phone number can find you');
+  }
+  if (e.target && e.target.id === 'soundToggle'){ prefs.sound = e.target.checked; savePrefs(); toast(prefs.sound ? 'Message sound on' : 'Message sound off'); }
   if (e.target && e.target.id === 'avatarFile'){
     openAvatarCrop(e.target.files && e.target.files[0]);
     e.target.value = '';
   }
   if (e.target && e.target.id === 'attachFile'){
     sendAttachment(e.target.files && e.target.files[0]);
+    e.target.value = '';
+  }
+  if (e.target && e.target.id === 'aiFile'){
+    aiAttach(e.target.files && e.target.files[0]);
     e.target.value = '';
   }
 });
