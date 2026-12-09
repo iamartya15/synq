@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>SynQ Admin — Control Panel</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<script>
+try{var t=JSON.parse(localStorage.getItem('synq_prefs_v2')||'{}');if(t.theme==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}
+</script>
+<style>
+:root{
+  --brand:#0d9488; --brand-2:#2dd4bf; --accent:#6366f1; --accent-2:#7c3aed;
+  --bg:#edf5f2; --surface:#ffffff; --surface-2:#f2f8f6; --surface-3:#e8f2ef;
+  --ink:#0b1f1b; --ink-2:#3d574f; --muted:#4f7468; --border:#d9e7e2;
+  --danger:#dc2626; --danger-bg:#fef2f2; --warn:#b45309; --warn-bg:#fffbeb;
+  --ok:#047857; --ok-bg:#ecfdf5; --radius:16px;
+  --shadow:0 10px 30px rgba(11,31,27,.10);
+}
+[data-theme="dark"]{
+  --bg:#08110f; --surface:#0f1d1a; --surface-2:#12241f; --surface-3:#16291f;
+  --ink:#e8f5f1; --ink-2:#a9c6bf; --muted:#8fb3a9; --border:#1f352d;
+  --danger:#f87171; --danger-bg:#2a1215; --warn:#fbbf24; --warn-bg:#2a2007;
+  --ok:#34d399; --ok-bg:#0a241c; --shadow:0 10px 30px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Optimistic AI VF",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg); color:var(--ink); min-height:100dvh;
+  background-image:radial-gradient(var(--surface-3) 1.1px, transparent 1.1px);
+  background-size:22px 22px;
+}
+a{color:var(--brand)}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 14px 60px}
+.center{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.gate{max-width:420px;width:100%;padding:30px 26px;text-align:center}
+.logo{width:64px;height:64px;margin:0 auto 12px;border-radius:18px;background:#0b1f1b;color:#2dd4bf;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800}
+.gate h1{font-size:22px;margin:6px 0 4px}
+.gate p{color:var(--muted);font-size:14px;line-height:1.55;margin:6px 0 16px}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);border-radius:12px;padding:10px 16px;font-weight:600;font-size:14px;text-decoration:none}
+.btn:hover{border-color:var(--brand)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.sm{padding:6px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.55;cursor:default}
+.btnrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.code403{font-size:52px;font-weight:800;color:var(--danger);letter-spacing:-1px}
+header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+header.top .ttl{font-size:22px;font-weight:800;display:flex;align-items:center;gap:10px}
+header.top .who{color:var(--muted);font-size:13px}
+header.top .sp{flex:1}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}
+.tab{border:1px solid var(--border);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:8px 16px;font-weight:600;font-size:14px}
+.tab.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+.stat .n{font-size:30px;font-weight:800;line-height:1.1}
+.stat .l{color:var(--muted);font-size:13px;margin-top:2px}
+.stat.alert .n{color:var(--danger)}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tools input[type="search"]{flex:1;min-width:200px;padding:10px 14px;border-radius:12px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font:inherit;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--border);background:var(--surface-2);color:var(--ink-2);border-radius:999px;padding:6px 13px;font-size:13px;font-weight:600}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:flex;gap:12px;align-items:flex-start;padding:12px 6px;border-top:1px solid var(--border)}
+.row:first-child{border-top:none}
+.av{width:42px;height:42px;border-radius:50%;flex:none;background:linear-gradient(135deg,var(--brand),var(--accent));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px}
+.row .main{flex:1;min-width:0}
+.row .nm{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.row .sub{color:var(--muted);font-size:13px;overflow-wrap:anywhere;line-height:1.5}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
+.bdg{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--surface-3);color:var(--ink-2)}
+.bdg.banned{background:var(--danger-bg);color:var(--danger)}
+.bdg.guest{background:var(--warn-bg);color:var(--warn)}
+.bdg.reg{background:var(--ok-bg);color:var(--ok)}
+.bdg.open{background:var(--warn-bg);color:var(--warn)}
+.bdg.resolved{background:var(--ok-bg);color:var(--ok)}
+.bdg.dismissed{background:var(--surface-3);color:var(--muted)}
+.empty{padding:28px;text-align:center;color:var(--muted);font-size:14px}
+.err{background:var(--danger-bg);color:var(--danger);border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:12px}
+.modal-bg{position:fixed;inset:0;background:rgba(4,12,10,.55);display:flex;align-items:center;justify-content:center;padding:18px;z-index:50}
+.modal{background:var(--surface);border-radius:var(--radius);max-width:420px;width:100%;padding:22px;box-shadow:var(--shadow)}
+.modal h3{margin:0 0 8px;font-size:18px}
+.modal p{color:var(--muted);font-size:14px;line-height:1.55;margin:0 0 12px}
+.modal input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface-2);color:var(--ink);font:inherit;font-size:14px;margin-bottom:14px}
+.modal .btnrow{justify-content:flex-end}
+.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:var(--shadow);z-index:99;max-width:92vw;text-align:center}
+.spin{width:34px;height:34px;border-radius:50%;border:3.5px solid var(--surface-3);border-top-color:var(--brand);animation:sp 0.8s linear infinite;margin:8px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="viewLoading" class="center">
+  <div class="card gate"><div class="logo">Q</div><div class="spin"></div><p>Checking your session…</p></div>
+</div>
+
+<!-- Sign-in gate -->
+<div id="viewSignin" class="center hidden">
+  <div class="card gate">
+    <div class="logo">Q</div>
+    <h1>🛡️ SynQ Admin</h1>
+    <p>This panel is restricted to the SynQ owner account. Sign in with the admin Google account to continue.</p>
+    <div class="btnrow">
+      <button class="btn primary" id="btnGoogle">Sign in with Google</button>
+      <a class="btn" href="/">Back to SynQ</a>
+    </div>
+  </div>
+</div>
+
+<!-- 403 gate -->
+<div id="viewDenied" class="center hidden">
+  <div class="card gate">
+    <div class="code403">403</div>
+    <h1>Admin Access Restricted</h1>
+    <p id="deniedMsg">This account is not authorized to view the SynQ admin panel. No admin data has been loaded.</p>
+    <div class="btnrow">
+      <a class="btn primary" href="/">Return to SynQ</a>
+      <button class="btn" id="btnSignOut2">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<!-- Dashboard -->
+<div id="viewDash" class="wrap hidden">
+  <header class="top">
+    <div class="ttl">🛡️ SynQ Admin</div>
+    <div class="who" id="adminWho"></div>
+    <div class="sp"></div>
+    <button class="btn sm" id="btnTheme">🌙 Theme</button>
+    <a class="btn sm" href="/">Open SynQ</a>
+    <button class="btn sm" id="btnSignOut">Sign out</button>
+  </header>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="overview">Overview</button>
+    <button class="tab" data-tab="users">Users</button>
+    <button class="tab" data-tab="reports">Reports</button>
+    <button class="tab" data-tab="rooms">Ghost Rooms</button>
+    <button class="tab" data-tab="audit">Audit Log</button>
+  </div>
+
+  <section id="tab-overview">
+    <div class="stats" id="statsGrid"><div class="empty">Loading stats…</div></div>
+  </section>
+
+  <section id="tab-users" class="hidden">
+    <div class="panel">
+      <div class="tools">
+        <input type="search" id="userSearch" placeholder="Search name, @username or email…">
+        <div class="chips" id="userFilters">
+          <button class="chip on" data-f="all">All</button>
+          <button class="chip" data-f="registered">Registered</button>
+          <button class="chip" data-f="guest">Guest</button>
+          <button class="chip" data-f="banned">Banned</button>
+        </div>
+      </div>
+      <div id="userList"><div class="empty">Loading users…</div></div>
+    </div>
+  </section>
+
+  <section id="tab-reports" class="hidden">
+    <div class="panel">
+      <div class="tools">
+        <div class="chips" id="reportFilters">
+          <button class="chip on" data-f="open">Open</button>
+          <button class="chip" data-f="resolved">Resolved</button>
+          <button class="chip" data-f="dismissed">Dismissed</button>
+          <button class="chip" data-f="all">All</button>
+        </div>
+      </div>
+      <div id="reportList"><div class="empty">Loading reports…</div></div>
+    </div>
+  </section>
+
+  <section id="tab-rooms" class="hidden">
+    <div class="panel">
+      <div id="roomList"><div class="empty">Loading rooms…</div></div>
+    </div>
+  </section>
+
+  <section id="tab-audit" class="hidden">
+    <div class="panel">
+      <div id="auditList"><div class="empty">Loading audit log…</div></div>
+    </div>
+  </section>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toastRoot"></div>
+
+<script type="importmap">
+{"imports":{"@supabase/supabase-js":"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"}}
+</script>
+<script type="module">
+import { createClient } from '@supabase/supabase-js';
+
+const SUPABASE_URL = 'https://mpmrvadatxyarxupcbnp.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_LDWJk5YYvzFSOyBWt1SgmA_WZnduBEa';
+const ADMIN_EMAIL = 'amartyakushwaha30@gmail.com';
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(msg){
+  $('toastRoot').innerHTML = `<div class="toast">${esc(msg)}</div>`;
+  setTimeout(() => { $('toastRoot').innerHTML = ''; }, 3200);
+}
+function fmtTime(ts){
+  if (!ts) return 'never';
+  try { return new Date(ts).toLocaleString('en-IN', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); }
+  catch(e){ return String(ts); }
+}
+function show(view){
+  ['viewLoading','viewSignin','viewDenied','viewDash'].forEach(v => $(v).classList.toggle('hidden', v !== view));
+}
+
+/* ---------- confirm modal ---------- */
+let modalResolve = null;
+function confirmModal({ title, body, confirmLabel, danger, withReason }){
+  return new Promise((resolve) => {
+    modalResolve = resolve;
+    $('modalRoot').innerHTML = `
+      <div class="modal-bg">
+        <div class="modal">
+          <h3>${esc(title)}</h3>
+          <p>${body}</p>
+          ${withReason ? '<input id="modalReason" type="text" maxlength="200" placeholder="Reason (optional)">' : ''}
+          <div class="btnrow">
+            <button class="btn" id="mCancel">Cancel</button>
+            <button class="btn ${danger ? 'danger' : 'primary'}" id="mOk">${esc(confirmLabel)}</button>
+          </div>
+        </div>
+      </div>`;
+    $('mCancel').onclick = () => closeModal(null);
+    $('mOk').onclick = () => closeModal(withReason ? ($('modalReason').value || '') : true);
+  });
+}
+function closeModal(val){
+  $('modalRoot').innerHTML = '';
+  if (modalResolve) { const r = modalResolve; modalResolve = null; r(val); }
+}
+
+/* ---------- auth gate ---------- */
+async function gate(){
+  show('viewLoading');
+  const { data } = await sb.auth.getSession();
+  const session = data ? data.session : null;
+  if (!session) { show('viewSignin'); return; }
+  const email = (session.user.email || '').toLowerCase();
+  if (email !== ADMIN_EMAIL) { show('viewDenied'); return; }
+  // Server-side proof: the stats RPC raises 42501 for anyone who is not the
+  // verified admin in the database, whatever the client thinks.
+  const { data: stats, error } = await sb.rpc('admin_get_stats');
+  if (error) {
+    $('deniedMsg').textContent = 'The server refused admin access for this account (it is not the verified admin). No admin data has been loaded.';
+    show('viewDenied');
+    return;
+  }
+  $('adminWho').textContent = 'Signed in as ' + email;
+  show('viewDash');
+  renderStats(stats);
+  loadUsers(); loadReports(); loadRooms(); loadAudit();
+}
+sb.auth.onAuthStateChange(() => { gate(); });
+
+$('btnGoogle').onclick = async () => {
+  await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin + '/admin.html' }
+  });
+};
+async function signOut(){ await sb.auth.signOut(); show('viewSignin'); }
+$('btnSignOut').onclick = signOut;
+$('btnSignOut2').onclick = signOut;
+$('btnTheme').onclick = () => {
+  const dark = document.documentElement.getAttribute('data-theme') !== 'dark';
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  try {
+    const p = JSON.parse(localStorage.getItem('synq_prefs_v2') || '{}');
+    p.theme = dark ? 'dark' : 'light';
+    localStorage.setItem('synq_prefs_v2', JSON.stringify(p));
+  } catch(e) {}
+};
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b === btn));
+    ['overview','users','reports','rooms','audit'].forEach(t =>
+      $('tab-' + t).classList.toggle('hidden', t !== btn.dataset.tab));
+  };
+});
+
+/* ---------- overview ---------- */
+function renderStats(s){
+  const card = (n, l, alert) => `<div class="stat${alert ? ' alert' : ''}"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
+  $('statsGrid').innerHTML =
+    card(s.total_users, 'Total users') +
+    card(s.registered_users, 'Registered users') +
+    card(s.guest_users, 'Guest users') +
+    card(s.active_users_24h, 'Active in last 24h') +
+    card(s.total_messages, 'Total messages') +
+    card(s.total_dms, 'Total DMs') +
+    card(s.total_ghost_rooms, 'Ghost Rooms') +
+    card(s.banned_users, 'Banned users') +
+    card(s.open_reports, 'Open reports', s.open_reports > 0);
+}
+async function refreshStats(){
+  const { data, error } = await sb.rpc('admin_get_stats');
+  if (!error && data) renderStats(data);
+}
+
+/* ---------- users ---------- */
+let userFilter = 'all', userSearch = '', userTimer = null;
+$('userFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  userFilter = b.dataset.f;
+  document.querySelectorAll('#userFilters .chip').forEach(c => c.classList.toggle('on', c === b));
+  loadUsers();
+});
+$('userSearch').addEventListener('input', (e) => {
+  clearTimeout(userTimer);
+  userTimer = setTimeout(() => { userSearch = e.target.value.trim(); loadUsers(); }, 300);
+});
+async function loadUsers(){
+  const { data, error } = await sb.rpc('admin_list_users', { search_q: userSearch, filter_type: userFilter });
+  if (error) { $('userList').innerHTML = `<div class="err">Could not load users: ${esc(error.message)}</div>`; return; }
+  const users = Array.isArray(data) ? data : [];
+  if (!users.length) { $('userList').innerHTML = '<div class="empty">No users match.</div>'; return; }
+  $('userList').innerHTML = users.map(u => `
+    <div class="row">
+      <div class="av">${esc((u.display_name || '?').trim().charAt(0).toUpperCase() || '?')}</div>
+      <div class="main">
+        <div class="nm">${esc(u.display_name)}${u.username ? ` <span class="sub">@${esc(u.username)}</span>` : ''}</div>
+        <div class="sub">${esc(u.email || 'No email (guest session)')} · Last seen ${esc(fmtTime(u.last_seen))} · Joined ${esc(fmtTime(u.created_at))}</div>
+        <div class="badges">
+          <span class="bdg ${u.is_guest ? 'guest' : 'reg'}">${u.is_guest ? 'Guest' : 'Registered'}</span>
+          <span class="bdg">${u.is_public ? 'Public' : 'Private'}</span>
+          ${u.is_banned ? '<span class="bdg banned">Banned</span>' : ''}
+        </div>
+      </div>
+      <button class="btn sm ${u.is_banned ? '' : 'danger'}" data-ban="${esc(u.id)}" data-banned="${u.is_banned ? '1' : ''}" data-name="${esc(u.display_name)}">${u.is_banned ? 'Unban' : 'Ban'}</button>
+    </div>`).join('');
+}
+$('userList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-ban]'); if (!b) return;
+  const id = b.dataset.ban, banned = b.dataset.banned === '1', name = b.dataset.name;
+  if (banned) {
+    const ok = await confirmModal({ title: 'Unban user?', body: `Allow <strong>${esc(name)}</strong> to use SynQ again?`, confirmLabel: 'Unban' });
+    if (ok === null) return;
+    await setBan(id, false, '');
+  } else {
+    const reason = await confirmModal({ title: 'Ban user?', body: `<strong>${esc(name)}</strong> will immediately lose the ability to send messages, start chats, or create/join Ghost Rooms. Their account and history stay intact.`, confirmLabel: 'Ban user', danger: true, withReason: true });
+    if (reason === null) return;
+    await setBan(id, true, reason);
+  }
+});
+async function setBan(id, ban, reason){
+  const { error } = await sb.rpc('admin_set_user_ban', { target_user_id: id, ban, reason });
+  if (error) { toast('Failed: ' + error.message); return; }
+  toast(ban ? 'User banned' : 'User unbanned');
+  loadUsers(); refreshStats(); loadAudit();
+}
+
+/* ---------- reports ---------- */
+let reportFilter = 'open';
+$('reportFilters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  reportFilter = b.dataset.f;
+  document.querySelectorAll('#reportFilters .chip').forEach(c => c.classList.toggle('on', c === b));
+  loadReports();
+});
+async function loadReports(){
+  const { data, error } = await sb.rpc('admin_list_reports', { status_filter: reportFilter });
+  if (error) { $('reportList').innerHTML = `<div class="err">Could not load reports: ${esc(error.message)}</div>`; return; }
+  const reports = Array.isArray(data) ? data : [];
+  if (!reports.length) { $('reportList').innerHTML = '<div class="empty">No reports here. 🎉</div>'; return; }
+  $('reportList').innerHTML = reports.map(r => `
+    <div class="row">
+      <div class="av">🚩</div>
+      <div class="main">
+        <div class="nm">${esc(r.reason)}</div>
+        <div class="sub">
+          Reported: <strong>${esc(r.reported_name)}</strong>${r.reported_username ? ' @' + esc(r.reported_username) : ''}
+          · by ${esc(r.reporter_name)}${r.reporter_username ? ' @' + esc(r.reporter_username) : ''}
+          · ${esc(fmtTime(r.created_at))}
+          ${r.status !== 'open' ? ' · ' + esc(r.status) + ' ' + esc(fmtTime(r.resolved_at)) : ''}
+        </div>
+        <div class="badges"><span class="bdg ${esc(r.status)}">${esc(r.status)}</span>${r.reported_is_banned ? '<span class="bdg banned">Reported user is banned</span>' : ''}</div>
+      </div>
+      ${r.status === 'open' ? `
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn sm primary" data-resolve="${esc(r.id)}">Resolve</button>
+        <button class="btn sm" data-dismiss="${esc(r.id)}">Dismiss</button>
+        ${r.reported_is_banned ? '' : `<button class="btn sm danger" data-banreport="${esc(r.reported_user_id)}" data-name="${esc(r.reported_name)}">Ban reported user</button>`}
+      </div>` : ''}
+    </div>`).join('');
+}
+$('reportList').addEventListener('click', async (e) => {
+  const res = e.target.closest('[data-resolve]');
+  const dis = e.target.closest('[data-dismiss]');
+  const banB = e.target.closest('[data-banreport]');
+  if (res) await resolveReport(res.dataset.resolve, 'resolved');
+  if (dis) await resolveReport(dis.dataset.dismiss, 'dismissed');
+  if (banB) {
+    const reason = await confirmModal({ title: 'Ban reported user?', body: `<strong>${esc(banB.dataset.name)}</strong> will immediately lose the ability to send messages, start chats, or create/join Ghost Rooms.`, confirmLabel: 'Ban user', danger: true, withReason: true });
+    if (reason === null) return;
+    await setBan(banB.dataset.banreport, true, reason || 'Banned from report');
+    loadReports();
+  }
+});
+async function resolveReport(id, status){
+  const { error } = await sb.rpc('admin_resolve_report', { report_id: id, new_status: status });
+  if (error) { toast('Failed: ' + error.message); return; }
+  toast(status === 'resolved' ? 'Report resolved' : 'Report dismissed');
+  loadReports(); refreshStats(); loadAudit();
+}
+
+/* ---------- ghost rooms ---------- */
+async function loadRooms(){
+  const { data, error } = await sb.rpc('admin_list_ghost_rooms');
+  if (error) { $('roomList').innerHTML = `<div class="err">Could not load rooms: ${esc(error.message)}</div>`; return; }
+  const rooms = Array.isArray(data) ? data : [];
+  if (!rooms.length) { $('roomList').innerHTML = '<div class="empty">No Ghost Rooms right now.</div>'; return; }
+  $('roomList').innerHTML = rooms.map(r => `
+    <div class="row">
+      <div class="av">${esc(r.emoji || '👻')}</div>
+      <div class="main">
+        <div class="nm">${esc(r.name)}</div>
+        <div class="sub">Code <strong>${esc(r.code)}</strong> · ${r.is_private ? 'Private 🔒' : 'Public'} · ${esc(r.member_count)} members · ${esc(r.message_count)} messages · Created ${esc(fmtTime(r.created_at))}</div>
+      </div>
+      <button class="btn sm danger" data-delroom="${esc(r.id)}" data-name="${esc(r.name)}">Delete room</button>
+    </div>`).join('');
+}
+$('roomList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-delroom]'); if (!b) return;
+  const ok = await confirmModal({ title: 'Delete Ghost Room?', body: `Delete <strong>${esc(b.dataset.name)}</strong> and all its messages? This cannot be undone.`, confirmLabel: 'Delete room', danger: true });
+  if (ok === null) return;
+  const { error } = await sb.rpc('admin_delete_ghost_room', { room_id: b.dataset.delroom });
+  if (error) { toast('Failed: ' + error.message); return; }
+  toast('Room deleted');
+  loadRooms(); refreshStats(); loadAudit();
+});
+
+/* ---------- audit log ---------- */
+async function loadAudit(){
+  const { data, error } = await sb.rpc('admin_list_audit_logs');
+  if (error) { $('auditList').innerHTML = `<div class="err">Could not load audit log: ${esc(error.message)}</div>`; return; }
+  const logs = Array.isArray(data) ? data : [];
+  if (!logs.length) { $('auditList').innerHTML = '<div class="empty">No admin actions recorded yet.</div>'; return; }
+  $('auditList').innerHTML = logs.map(l => `
+    <div class="row">
+      <div class="av">📜</div>
+      <div class="main">
+        <div class="nm">${esc(l.action)}</div>
+        <div class="sub">${esc(l.admin_email)} · ${esc(l.target_type || '')} ${esc(l.target_id || '')} · ${esc(fmtTime(l.created_at))}${l.details && l.details.reason ? ' · Reason: ' + esc(l.details.reason) : ''}${l.details && l.details.name ? ' · ' + esc(l.details.name) : ''}</div>
+      </div>
+    </div>`).join('');
+}
+
+gate();
+</script>
+</body>
+</html>

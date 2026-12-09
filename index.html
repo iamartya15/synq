@@ -2504,7 +2504,10 @@ function settingsMainHtml(){
   ];
   const rows = rowDefs.map(([page, ic, tt, d, s]) =>
     `<div class="srow set-row" data-act="settings-open" data-page="${page}" data-search="${s}"><div class="sic">${ic}</div><div class="slab"><div class="t">${tt}</div><div class="d">${d}</div></div><span class="chev">›</span></div>`).join('')
-    + `<div class="srow set-row" data-act="invite-share" data-search="invite friend share link"><div class="sic">💌</div><div class="slab"><div class="t">Invite a Friend</div><div class="d">Share SynQ link</div></div><span class="chev">›</span></div>`;
+    + `<div class="srow set-row" data-act="invite-share" data-search="invite friend share link"><div class="sic">💌</div><div class="slab"><div class="t">Invite a Friend</div><div class="d">Share SynQ link</div></div><span class="chev">›</span></div>`
+    + ((S.user && (S.user.email || '').toLowerCase() === 'amartyakushwaha30@gmail.com')
+      ? `<div class="srow set-row" data-act="admin-open" data-search="admin panel manage users reports rooms"><div class="sic">🛡️</div><div class="slab"><div class="t">Admin Panel</div><div class="d">Manage users, reports & rooms</div></div><span class="chev">›</span></div>`
+      : '');
   return `<div class="main-scroll">
     <div class="you-topbar"><span class="yt">You</span>
       <div class="icon-btns">
@@ -3197,6 +3200,7 @@ document.addEventListener('click', async e => {
     case 'unsave-contact': unsaveContact(el.dataset.id); break;
     case 'import-contacts': importPhoneContacts(); break;
     case 'invite-share': shareInvite(); break;
+    case 'admin-open': window.location.href = '/admin.html'; break;
     case 'invite-copy': { const inv = inviteText(); if (navigator.clipboard) navigator.clipboard.writeText(inv.text).then(() => toast('Invite link copied')); break; }
     case 'disappear-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setDisappearing(conv, Number(el.dataset.v), el); break; }
     case 'chat-theme-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setChatTheme(conv, el.dataset.v, el); break; }
