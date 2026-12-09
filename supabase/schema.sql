@@ -865,7 +865,9 @@ create policy "users delete their own chat media"
 -- channel and polls the room lists every 12s while the Ghost view is
 -- open, so this part is an enhancement, not a hard dependency.
 --
--- STATUS: written, NOT YET RUN. Run this part in the Supabase SQL Editor.
+-- STATUS: APPLIED 9 Dec 2026 (run in the Supabase SQL Editor, confirmed
+-- "Success"; verified live the same day — a new public room created in
+-- one session appeared in another session's room list without refresh).
 -- Idempotent.
 -- ============================================================================
 
@@ -880,4 +882,281 @@ $$;
 
 -- ============================================================================
 -- End of Part 7.
+-- ============================================================================
+
+-- ============================================================================
+-- Part 8 — Security hardening + Google OAuth profile support + storage
+-- limits + QA-room cleanup (deep-audit fixes, 9 Dec 2026).
+--
+-- STATUS: APPLIED 9 Dec 2026 via the Supabase SQL Editor ("Success"). Run this part in the Supabase SQL Editor
+-- after Parts 1–7. Everything except the final one-time DELETE is
+-- idempotent and safe to re-run.
+--
+-- Contents:
+--   8.1  Drop the insecure direct-INSERT policy on conversation_members.
+--        DM membership rows are created ONLY by the create_dm RPC
+--        (SECURITY DEFINER) — with the policy gone, an authenticated
+--        client can no longer insert itself into an arbitrary
+--        conversation_id. The app never inserts into conversation_members
+--        directly (verified in index.html), so nothing in the client
+--        changes and create_dm keeps working unchanged.
+--   8.2  Guard profiles.is_guest against direct client tampering with a
+--        BEFORE UPDATE trigger. The flag may only change from a
+--        privileged database context: postgres (SQL Editor / migrations),
+--        service_role, or supabase_admin. The auth sync trigger
+--        (handle_user_updated, SECURITY DEFINER owned by postgres) runs
+--        as postgres, so legitimate guest→registered syncs still pass;
+--        PostgREST requests run as `authenticated`, so a client that
+--        tries to flip its own is_guest silently keeps the old value.
+--        NOTE: the guard function is deliberately NOT security definer —
+--        it must see the caller's real current_user.
+--   8.3  handle_new_user() upgraded for OAuth (Google) sign-ins:
+--        display_name from full_name → name → display_name metadata,
+--        avatar_url from avatar_url → picture, a guaranteed-unique
+--        username derived from the email prefix / name (sanitised to the
+--        profiles username format, collisions resolved with a random
+--        suffix, unique-violation races retried), is_guest = false for
+--        every non-anonymous user. Guests keep the previous behaviour
+--        (name "Guest", no username, is_guest = true).
+--   8.4  Storage hardening: server-side file_size_limit and image-only
+--        allowed_mime_types on the chat-media (5 MB) and avatars (2 MB)
+--        buckets, and the buckets' own-folder policies re-stated
+--        idempotently (drop if exists + create) so this file fully
+--        describes the live policy set.
+--   8.5  Realtime publication: ghost_members AND ghost_rooms both in
+--        supabase_realtime (re-states Parts 5 and 7 in one block).
+--   8.6  ONE-TIME cleanup of QA/test ghost rooms left over from
+--        verification runs (cascades to ghost_members/ghost_messages).
+-- ============================================================================
+
+-- ----------------------------------------------------------------------------
+-- 8.1  conversation_members: no direct client INSERTs
+-- ----------------------------------------------------------------------------
+
+drop policy if exists "users can add themselves as member"
+  on public.conversation_members;
+
+-- ----------------------------------------------------------------------------
+-- 8.2  profiles.is_guest tamper guard
+-- ----------------------------------------------------------------------------
+
+create or replace function public.guard_profile_is_guest()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.is_guest is distinct from old.is_guest
+     and current_user not in ('postgres', 'service_role', 'supabase_admin') then
+    new.is_guest := old.is_guest;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_guard_is_guest on public.profiles;
+create trigger profiles_guard_is_guest
+  before update on public.profiles
+  for each row execute function public.guard_profile_is_guest();
+
+-- ----------------------------------------------------------------------------
+-- 8.3  handle_new_user(): OAuth-aware profile creation
+-- ----------------------------------------------------------------------------
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_is_guest boolean := coalesce(new.is_anonymous, false);
+  v_name     text;
+  v_avatar   text;
+  v_base     text;
+  v_username text;
+  v_try      text;
+  v_n        int;
+begin
+  v_name := coalesce(
+    nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
+    nullif(trim(new.raw_user_meta_data ->> 'name'), ''),
+    nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
+    case when v_is_guest then 'Guest' else 'SynQ User' end
+  );
+  v_avatar := coalesce(
+    nullif(new.raw_user_meta_data ->> 'avatar_url', ''),
+    nullif(new.raw_user_meta_data ->> 'picture', '')
+  );
+
+  -- Username: only for registered (non-anonymous) sign-ups, and only when
+  -- the sign-up metadata did not already supply one. Derived from the
+  -- email prefix (OAuth users always have one), else from the name.
+  v_username := nullif(trim(new.raw_user_meta_data ->> 'username'), '');
+  if v_username is not null and v_username !~ '^[a-z0-9_.]{3,24}$' then
+    v_username := null;  -- ignore a malformed supplied username, generate one below
+  end if;
+  if v_username is null and not v_is_guest then
+    v_base := lower(coalesce(
+      nullif(split_part(coalesce(new.email, ''), '@', 1), ''),
+      regexp_replace(v_name, '[^a-zA-Z0-9_. ]', '', 'g'),
+      'synquser'
+    ));
+    v_base := regexp_replace(v_base, '[^a-z0-9_.]', '', 'g');
+    v_base := trim(both '.' from v_base);
+    if char_length(v_base) < 3 then v_base := 'synquser'; end if;
+    v_base := left(v_base, 20);
+
+    v_try := v_base;
+    v_n := 0;
+    while exists (select 1 from public.profiles p where lower(p.username) = v_try) loop
+      v_n := v_n + 1;
+      if v_n > 10 then
+        v_try := left(v_base, 20) || substr(md5(new.id::text || random()::text), 1, 4);
+      else
+        v_try := left(v_base, 20) || (floor(random() * 9000) + 1000)::int::text;
+      end if;
+    end loop;
+    v_username := v_try;
+  end if;
+
+  begin
+    insert into public.profiles (id, display_name, username, avatar_url, is_guest)
+    values (new.id, left(v_name, 40), v_username, v_avatar, v_is_guest)
+    on conflict (id) do nothing;
+  exception when unique_violation then
+    -- Lost a username race against a concurrent sign-up: retry once with
+    -- a random suffix, and if that also collides, create the profile
+    -- without a username rather than failing the sign-up.
+    begin
+      insert into public.profiles (id, display_name, username, avatar_url, is_guest)
+      values (new.id, left(v_name, 40),
+              left(coalesce(v_base, 'synquser'), 20) || substr(md5(random()::text), 1, 4),
+              v_avatar, v_is_guest)
+      on conflict (id) do nothing;
+    exception when unique_violation then
+      insert into public.profiles (id, display_name, username, avatar_url, is_guest)
+      values (new.id, left(v_name, 40), null, v_avatar, v_is_guest)
+      on conflict (id) do nothing;
+    end;
+  end;
+  return new;
+end;
+$$;
+
+-- (The on_auth_user_created trigger itself is unchanged from Part 1 and
+--  already points at this function.)
+
+-- ----------------------------------------------------------------------------
+-- 8.4  Storage: size/MIME limits + own-folder policies re-stated
+-- ----------------------------------------------------------------------------
+
+update storage.buckets
+   set file_size_limit = 5242880,  -- 5 MB
+       allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+ where id = 'chat-media';
+
+update storage.buckets
+   set file_size_limit = 2097152,  -- 2 MB
+       allowed_mime_types = array['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+ where id = 'avatars';
+
+-- chat-media policies (identical to Part 6, re-stated idempotently)
+drop policy if exists "chat media is publicly readable" on storage.objects;
+create policy "chat media is publicly readable"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'chat-media');
+
+drop policy if exists "users upload chat media into their own folder" on storage.objects;
+create policy "users upload chat media into their own folder"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "users delete their own chat media" on storage.objects;
+create policy "users delete their own chat media"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- avatars policies (identical to Part 3, re-stated idempotently)
+drop policy if exists "avatars are publicly readable" on storage.objects;
+create policy "avatars are publicly readable"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'avatars');
+
+drop policy if exists "users upload avatars into their own folder" on storage.objects;
+create policy "users upload avatars into their own folder"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "users update and delete their own avatars" on storage.objects;
+create policy "users update and delete their own avatars"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists "users delete their own avatars" on storage.objects;
+create policy "users delete their own avatars"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- ----------------------------------------------------------------------------
+-- 8.5  Realtime publication: ghost_members + ghost_rooms (Parts 5 + 7)
+-- ----------------------------------------------------------------------------
+
+do $$
+begin
+  begin
+    alter publication supabase_realtime add table public.ghost_members;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.ghost_rooms;
+  exception when duplicate_object then null;
+  end;
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- 8.6  ONE-TIME cleanup: QA / verification ghost rooms.
+-- Deletes the test rooms created by the automated verification runs so
+-- real users see a clean room list. Cascades remove their members and
+-- messages. Safe to leave in the file: re-running it simply matches
+-- nothing once the rooms are gone.
+-- ----------------------------------------------------------------------------
+
+delete from public.ghost_rooms
+ where name ilike 'QA %'              -- QA Room Alpha, QA Private Room, QA Live List Room, …
+    or name ilike 'Live QA%'          -- Live QA Room 5265 (production smoke test)
+    or name ilike 'Verification Room%'
+    or code in ('rapid-comet-16');    -- code of the "Live QA Room 5265" test room
+
+-- ============================================================================
+-- End of Part 8. After running it, the live database matches this file
+-- end to end (Parts 1–8). Remaining owner-only dashboard work: Google
+-- OAuth credentials (see GOOGLE_OAUTH_SETUP.md) and optional custom SMTP
+-- (see SMTP_SETUP.md).
 -- ============================================================================

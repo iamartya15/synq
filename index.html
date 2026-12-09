@@ -77,7 +77,8 @@ a{color:var(--brand)}
 #splash{position:fixed;inset:0;z-index:var(--z-splash);display:flex;align-items:center;justify-content:center;
   background:radial-gradient(1200px 800px at 50% 38%,#f4fbf8 0%,var(--bg) 60%);
   transition:opacity .55s var(--ease);}
-#splash.gone{opacity:0;pointer-events:none}
+#splash.gone{opacity:0;pointer-events:none;visibility:hidden;
+  transition:opacity .55s var(--ease),visibility 0s linear .55s}
 .splash-badge{position:relative;width:134px;height:134px}
 .splash-badge .core{position:absolute;inset:17px;border-radius:38px;background:linear-gradient(145deg,#10333d,#0b1f27);
   display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-lg);
@@ -100,6 +101,7 @@ a{color:var(--brand)}
 .btn.ghostly{background:transparent;border-color:transparent;color:var(--brand)}
 .btn[disabled]{opacity:.55;pointer-events:none}
 .btn.sm{padding:7px 13px;min-height:36px;font-size:var(--fs-sm)}
+.btn svg{width:18px;height:18px;flex:none}
 .field{margin-bottom:var(--sp-3)}
 .field label{display:block;font-size:var(--fs-sm);font-weight:700;color:var(--ink-2);margin-bottom:6px}
 .field input,.field textarea,.field select{
@@ -176,6 +178,13 @@ a{color:var(--brand)}
 .unread-badge{min-width:20px;height:20px;padding:0 6px;border-radius:var(--r-full);background:var(--brand);color:#fff;
   font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
 .list-actions{display:flex;gap:var(--sp-2);padding:0 var(--sp-4) var(--sp-3)}
+.list-actions .btn{white-space:nowrap;flex:1;min-width:0}
+.btn.google{background:#fff;color:#1f2937;border:1px solid var(--line-2);box-shadow:var(--shadow-sm)}
+.btn.google:hover{background:#f8fafc}
+.btn.google svg{flex:none}
+.g-divider{display:flex;align-items:center;gap:var(--sp-3);margin:var(--sp-4) 0 var(--sp-3);
+  color:var(--muted);font-size:var(--fs-sm);font-weight:600}
+.g-divider::before,.g-divider::after{content:'';flex:1;height:1px;background:var(--line-2)}
 .empty-state{text-align:center;padding:var(--sp-8) var(--sp-5);color:var(--muted)}
 .empty-state .big{font-size:44px;margin-bottom:var(--sp-3)}
 .empty-state h3{color:var(--ink);font-size:var(--fs-md);margin-bottom:var(--sp-1)}
@@ -491,7 +500,7 @@ const S = {
   aiMsgs: [],                    /* on-device assistant history (local only) */
   drafts: {},                    /* conv/room/ai key -> composer draft */
   channels: [],
-  heartbeatTimer: null,
+  heartbeatTimer: null, roomPollTimer: null,
   loadingConvs: true, loadingRooms: true, loadingMsgs: false,
   typingCh: null, typingTopic: null, typingTimer: null, lastTypingSent: 0,
   pendingVerifyEmail: '', resendReadyAt: 0, convertEmail: '', convertResendReadyAt: 0,
@@ -576,8 +585,11 @@ function friendlyAuthError(err){
   if (/rate limit|too many/i.test(m)) return 'Too many attempts. Wait a minute and try again.';
   if (/email not confirmed/i.test(m)) return 'Email not confirmed yet — open the confirmation link in your inbox first.';
   if (/anonymous/i.test(m) && /disabled|not enabled/i.test(m)) return 'Guest sign-in is not enabled on the server.';
+  if (/provider is not enabled|unsupported provider/i.test(m)) return 'Google sign-in is not switched on yet — the app owner needs to enable it in Supabase (see GOOGLE_OAUTH_SETUP.md). Guest and email sign-in still work.';
   return m;
 }
+/* Official multicolour Google "G" mark */
+const GOOGLE_G = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
 function refillAuth(email){
   const el = $('#authEmail'); if (el && email) el.value = email;
 }
@@ -619,6 +631,8 @@ function renderAuth(){
         <p style="text-align:center;margin-top:var(--sp-3)"><button type="button" class="linklike" data-act="forgot">Forgot password?</button></p>
       </form>
     `}
+    <div class="g-divider">or</div>
+    <button class="btn google block" type="button" data-act="google" id="googleBtn">${GOOGLE_G} Continue with Google</button>
   </div>`;
   const form = $('#emailForm');
   if (form) form.addEventListener('submit', e => { e.preventDefault(); doLogin(); });
@@ -628,6 +642,24 @@ async function doGuest(){
   const { error } = await sb.auth.signInAnonymously();
   if (error){ authMsg = { type:'error', text: friendlyAuthError(error) }; renderAuth(); }
   /* success: onAuthStateChange (SIGNED_IN) enters the app */
+}
+async function doGoogle(){
+  const btn = $('#googleBtn'); if (btn){ btn.disabled = true; btn.textContent = 'Opening Google…'; }
+  const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+  if (error){ authMsg = { type:'error', text: friendlyAuthError(error) }; renderAuth(); }
+  /* success: the browser navigates to Google, then back with a session */
+}
+async function doGoogleLink(){
+  const errBox = $('#convErr');
+  const fail = msg => { if (errBox) errBox.innerHTML = `<div class="form-error">${esc(msg)}</div>`; else toast(msg); };
+  if (!sb.auth.linkIdentity) return fail('Google linking is not available in this build. Create an account with email and password above instead.');
+  const { error } = await sb.auth.linkIdentity({ provider: 'google', options: { redirectTo: window.location.origin } });
+  if (error){
+    if (/manual linking|identity.*not.*enabled|not enabled/i.test(error.message || ''))
+      return fail('Google linking is not switched on yet — the app owner needs to enable "Allow manual linking" in Supabase (see GOOGLE_OAUTH_SETUP.md). You can still create a full account with email and password above.');
+    return fail(friendlyAuthError(error));
+  }
+  /* success: the browser navigates to Google, then back with the identity linked */
 }
 function readAuthFields(){
   return { email: ($('#authEmail') ? $('#authEmail').value.trim() : ''),
@@ -748,19 +780,53 @@ async function enterApp(session){
       }
     }
   }, 60000);
-  await Promise.all([loadConversations(), loadRooms()]);
-  S.loadingConvs = false; S.loadingRooms = false;
+  /* Skeletons show only during this initial fetch: the flags are reset in
+     a finally so a failed load can never leave them stuck on screen — the
+     clean empty state renders immediately afterwards either way. */
+  try { await Promise.all([loadConversations(), loadRooms()]); }
+  catch(e){ console.error('initial load', e); }
+  finally { S.loadingConvs = false; S.loadingRooms = false; }
   renderAll();
   subscribeRealtime();
 }
 async function doLogout(){
+  teardownRealtime();
   try { await sb.auth.signOut(); } catch(e) {}
   location.reload(); /* clean state: channels, timers, caches all reset */
 }
+/* OAuth and email-link redirects come back with params in the hash
+   (#access_token… / #error=…) or the query (?code=…). Capture any error
+   first; the tokens themselves are consumed by the Supabase client
+   (detectSessionInUrl) before getSession() resolves, and
+   stripAuthRedirectParams() then removes whatever is left so nothing
+   lingers in the address bar or history. */
+function readAuthRedirectError(){
+  try {
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const query = new URLSearchParams(location.search);
+    const desc = hash.get('error_description') || query.get('error_description');
+    const code = hash.get('error') || query.get('error');
+    if (desc || code) return String(desc || code);
+  } catch(e) {}
+  return '';
+}
+function stripAuthRedirectParams(){
+  try {
+    if (!location.hash && !location.search) return;
+    const keep = new URLSearchParams(location.search);
+    ['code', 'error', 'error_description', 'type'].forEach(k => keep.delete(k));
+    const qs = keep.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+  } catch(e) {}
+}
 async function boot(){
+  const redirectError = readAuthRedirectError();
   const { data } = await sb.auth.getSession();
   if (data.session) await enterApp(data.session);
-  else { renderAuth(); hideSplash(); }
+  else {
+    if (redirectError) authMsg = { type:'error', text:'Sign-in did not complete — ' + redirectError };
+    renderAuth(); hideSplash();
+  }
   sb.auth.onAuthStateChange(async (event, session) => {
     if (event === 'PASSWORD_RECOVERY'){
       S.session = session; S.user = session ? session.user : null;
@@ -773,6 +839,8 @@ async function boot(){
     }
     if (event === 'SIGNED_OUT' && S.booted){ location.reload(); }
   });
+  stripAuthRedirectParams();
+  if (redirectError && data.session) toast('Sign-in did not complete — ' + redirectError);
 }
 
 /* ================= profiles ================= */
@@ -858,10 +926,15 @@ async function loadConversations(){
   const lastByConv = {};
   (lastMsgs || []).forEach(m => { if (!lastByConv[m.conversation_id]) lastByConv[m.conversation_id] = m; });
   await Promise.all(rows.map(async r => {
-    const { count } = await sb.from('messages').select('id', { count: 'exact', head: true })
+    /* Fetch the unread message ids, not just a count: the ids are the
+       dedupe key that stops the realtime INSERT handler from counting
+       the same message a second time (see updateConvPreview). */
+    const { data: unreadRows } = await sb.from('messages').select('id')
       .eq('conversation_id', r.conversation_id).neq('sender_id', uid)
-      .gt('created_at', r.last_read_at).is('deleted_at', null);
-    r._unread = count || 0;
+      .gt('created_at', r.last_read_at).is('deleted_at', null)
+      .limit(1000);
+    r._unread = (unreadRows || []).length;
+    r._countedIds = new Set((unreadRows || []).map(m => m.id));
   }));
   const convs = [];
   rows.forEach(r => {
@@ -870,7 +943,8 @@ async function loadConversations(){
       myLastRead: r.last_read_at,
       members: (memberRows || []).filter(m => m.conversation_id === c.id),
       lastMsg: lastByConv[c.id] || null,
-      unread: r._unread || 0 });
+      unread: r._unread || 0,
+      _countedIds: r._countedIds || new Set() });
   });
   S.convs = convs;
   sortConvs();
@@ -879,7 +953,17 @@ function updateConvPreview(convId, msg, mine){
   const conv = S.convs.find(c => c.id === convId);
   if (!conv) { debouncedLoadConvs(); return; }
   conv.lastMsg = msg; conv.last_message_at = msg.created_at;
-  if (!mine && convId !== S.openConvId) conv.unread = (conv.unread || 0) + 1;
+  if (!mine && convId !== S.openConvId){
+    /* Count each incoming message exactly once. loadConversations seeds
+       _countedIds with every id its server-side unread count already
+       includes; a realtime INSERT that arrives after that snapshot (the
+       event can lag the REST fetch) must not increment again. */
+    if (!conv._countedIds) conv._countedIds = new Set();
+    if (!conv._countedIds.has(msg.id)){
+      conv._countedIds.add(msg.id);
+      conv.unread = (conv.unread || 0) + 1;
+    }
+  }
   sortConvs(); renderNav(); renderList();
 }
 async function openConversation(convId){
@@ -1221,7 +1305,15 @@ async function deleteRoom(roomId){
 /* ================= realtime ================= */
 const debouncedLoadConvs = debounce(async ()=>{ await loadConversations(); renderNav(); renderList(); }, 400);
 const debouncedLoadRooms = debounce(async ()=>{ await loadRooms(); if (S.view === 'ghost'){ renderList(); } }, 400);
+function teardownRealtime(){
+  if (S.roomPollTimer){ clearInterval(S.roomPollTimer); S.roomPollTimer = null; }
+  (S.channels || []).forEach(c => { try { sb.removeChannel(c); } catch(e) {} });
+  S.channels = [];
+}
 function subscribeRealtime(){
+  /* Re-subscribing (or a later logout/login cycle) must never stack
+     channels or poll intervals on top of the previous ones. */
+  teardownRealtime();
   const ch = sb.channel('synq-live');
   ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => onIncomingMessage(p.new));
   ch.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, p => onMessageUpdate(p.new));
@@ -1231,26 +1323,22 @@ function subscribeRealtime(){
   ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'ghost_messages' }, p => onIncomingGhost(p.new));
   ch.subscribe();
   S.channels.push(ch);
-  /* ghost_members lives on its OWN channel: the table is not yet in the
-     supabase_realtime publication (schema Part 5, pending a SQL Editor
-     run), and the server rejects that binding with a channel-level
-     "Unable to subscribe to changes" error. Isolated here, the rejected
-     binding can never take the messaging channel down with it; it starts
-     working on its own once Part 5 is applied. */
+  /* ghost_members and ghost_rooms live on their OWN channel (both are in
+     the supabase_realtime publication — schema Parts 5 and 7, applied).
+     Keeping them off 'synq-live' means a rooms-side subscription problem
+     can never take the messaging channel down with it. ghost_rooms events
+     are what announce a brand-new public room to non-members (RLS hides
+     other people's ghost_members rows). */
   const roomCh = sb.channel('synq-rooms');
   roomCh.on('postgres_changes', { event: '*', schema: 'public', table: 'ghost_members' }, () => debouncedLoadRooms());
-  /* ghost_rooms events are what actually announce a brand-new public
-     room to non-members (RLS hides other people's ghost_members rows).
-     Needs schema Part 7 (adds ghost_rooms to the publication); until
-     it is run, this binding is rejected on this isolated channel only,
-     and the poll below covers the gap. */
   roomCh.on('postgres_changes', { event: '*', schema: 'public', table: 'ghost_rooms' }, () => debouncedLoadRooms());
   roomCh.subscribe();
   S.channels.push(roomCh);
   /* Poll fallback while the Ghost view is open: keeps the room lists
-     fresh (<=12s) even for events RLS or a pending publication change
-     keeps from this client. Realtime normally beats it to the update. */
-  setInterval(() => {
+     fresh (<=12s) even for any event RLS keeps from this client.
+     Realtime normally beats it to the update. The handle is stored so
+     teardownRealtime() can clear it — intervals never stack. */
+  S.roomPollTimer = setInterval(() => {
     if (S.view === 'ghost' && !document.hidden){
       loadRooms().then(() => { if (S.view === 'ghost') renderList(); });
     }
@@ -1691,8 +1779,8 @@ function ghostLandingHtml(){
       <h2>Rooms that <em>vanish</em></h2>
       <p>Start a temporary room and share its code, or enter a code to join one. Rooms and messages are stored in the SynQ cloud for members — nothing here is tied to your real name, just your ghost identity.</p>
       <div style="display:flex;gap:var(--sp-2);justify-content:center;margin-top:var(--sp-4);flex-wrap:wrap">
-        <button class="btn primary" data-act="start-room">Start a room</button>
-        <button class="btn" data-act="join-room">Enter code</button>
+        <button class="btn primary" data-act="start-room" style="white-space:nowrap">Start a room</button>
+        <button class="btn" data-act="join-room" style="white-space:nowrap">Enter code</button>
       </div>
       <p style="margin-top:var(--sp-3)"><button class="linklike" data-act="quick-join-demo">Browse public rooms in the list</button></p>
     </div>
@@ -1830,6 +1918,9 @@ function settingsMainHtml(){
           <input id="convPass" type="password" placeholder="At least 6 characters"></div>
         <div id="convErr"></div>
         <button class="btn primary block" data-act="convert">Create account</button>
+        <div class="g-divider">or</div>
+        <button class="btn google block" type="button" data-act="google-link">${GOOGLE_G} Continue with Google</button>
+        <p class="small muted" style="line-height:1.6;margin-top:var(--sp-2)">Link your Google account to this same guest profile — your chats and rooms carry over, exactly like the email option above.</p>
       ` : ''}
       <button class="btn danger block" data-act="logout" style="margin-top:var(--sp-3)">Log out</button>
     </div>
@@ -2170,11 +2261,24 @@ document.addEventListener('click', e => {
       break; }
     case 'avatar-crop-save': saveAvatarCrop(); break;
     case 'save-profile': saveProfile(); break;
+    case 'google': doGoogle(); break;
+    case 'google-link': doGoogleLink(); break;
     case 'convert': doConvert(); break;
     case 'resend-confirm': doResendConfirm(); break;
     case 'convert-resend': doConvertResend(el); break;
     case 'logout': doLogout(); break;
-    case 'theme-set': prefs.theme = el.dataset.themeVal; savePrefs(); applyTheme(); renderAll(); break;
+    case 'theme-set': {
+      /* Re-render in place without losing the reader's place: capture the
+         scroll positions of both panels and restore them after render. */
+      const msEl = document.querySelector('#mainPanel .main-scroll');
+      const lsEl = document.querySelector('#listPanel .list-scroll');
+      const mTop = msEl ? msEl.scrollTop : 0, lTop = lsEl ? lsEl.scrollTop : 0;
+      prefs.theme = el.dataset.themeVal; savePrefs(); applyTheme(); renderAll();
+      const ms2 = document.querySelector('#mainPanel .main-scroll');
+      const ls2 = document.querySelector('#listPanel .list-scroll');
+      if (ms2) ms2.scrollTop = mTop;
+      if (ls2) ls2.scrollTop = lTop;
+      break; }
   }
 });
 document.addEventListener('keydown', e => {
