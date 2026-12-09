@@ -354,6 +354,27 @@ body.kb-open #mainPanel{height:var(--vvh,100dvh);padding-bottom:0;top:var(--vvto
   .auth-card{padding:var(--sp-5) var(--sp-4)}
   .hero h2{font-size:var(--fs-xl)}
 }
+/* Edge-to-edge mobile (incl. installed fullscreen PWA): the shell fills the
+   whole screen, notch areas are covered by the app background, and content
+   respects the safe areas. No outer gaps, borders or card margins. */
+@media (max-width:768px){
+  #app{max-width:none;width:100%;border:0;border-radius:0;padding-top:env(safe-area-inset-top)}
+  #mainPanel{padding-top:env(safe-area-inset-top)}
+  #authRoot{padding:0}
+  .auth-card{max-width:none;width:100%;min-height:100dvh;border:0;border-radius:0;box-shadow:none;
+    padding:calc(var(--sp-6) + env(safe-area-inset-top)) var(--sp-5) calc(var(--sp-8) + env(safe-area-inset-bottom))}
+}
+/* install banner: compact floating pill, never blocks login or the composer */
+.install-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;z-index:600;
+  display:flex;align-items:center;gap:10px;max-width:min(94vw,520px);
+  background:var(--surface);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--r-full);
+  box-shadow:var(--shadow-lg);padding:8px 8px 8px 16px;font-size:var(--fs-sm);font-weight:600}
+.install-banner span{line-height:1.35}
+.install-banner .ib-x{width:32px;height:32px;flex:none;border-radius:50%;font-size:19px;line-height:1;
+  display:flex;align-items:center;justify-content:center;color:var(--muted);background:var(--surface-2)}
+@media (max-width:1024px){
+  .install-banner{bottom:calc(var(--bottomnav-h) + env(safe-area-inset-bottom) + 12px)}
+}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}
 }
@@ -1173,21 +1194,156 @@ async function loadConversations(){
   S.convs = convs;
   sortConvs();
 }
-let _sndCtx = null;
-function beep(){
+/* ---------- PWA install (service worker + install prompt) ---------- */
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* installability only — app works without it */ });
+  });
+}
+let deferredInstallPrompt = null;
+const INSTALL_DISMISS_KEY = 'synq_install_dismissed_at';
+function isInstalledApp(){
   try {
-    _sndCtx = _sndCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = _sndCtx.createOscillator(), g = _sndCtx.createGain();
-    o.frequency.value = 880; g.gain.value = 0.06;
-    o.connect(g); g.connect(_sndCtx.destination);
-    o.start(); g.gain.exponentialRampToValueAtTime(0.0001, _sndCtx.currentTime + 0.25); o.stop(_sndCtx.currentTime + 0.26);
-  } catch(e) {}
+    return window.matchMedia('(display-mode: standalone)').matches
+        || window.matchMedia('(display-mode: fullscreen)').matches
+        || window.navigator.standalone === true;
+  } catch (e) { return false; }
+}
+function installDismissedRecently(){
+  const at = Number(localStorage.getItem(INSTALL_DISMISS_KEY) || 0);
+  return !!at && (Date.now() - at) < 7 * 24 * 3600 * 1000;
+}
+function isIosSafari(){
+  return /iphone|ipad|ipod/i.test(navigator.userAgent || '') && !window.MSStream;
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  maybeShowInstallBanner();
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  hideInstallBanner();
+  toast('SynQ installed! 🎉');
+  if (S.view === 'settings') renderMain();
+});
+function hideInstallBanner(){
+  const el = document.getElementById('installBanner');
+  if (el) el.remove();
+}
+function maybeShowInstallBanner(){
+  if (isInstalledApp() || installDismissedRecently()) return;
+  if (!S.user) return; /* never over the login screen */
+  if (document.getElementById('installBanner')) return;
+  const ios = isIosSafari();
+  if (!ios && !deferredInstallPrompt) return;
+  const el = document.createElement('div');
+  el.id = 'installBanner';
+  el.className = 'install-banner';
+  el.innerHTML = ios
+    ? `<span>📲 Add SynQ to Home Screen: tap <strong>Share</strong> → <strong>Add to Home Screen</strong></span><button class="btn sm primary" data-instact="gotit">Got it</button>`
+    : `<span>📲 Install SynQ for full-screen app experience</span><button class="btn sm primary" data-instact="install">Install</button><button class="ib-x" data-instact="dismiss" aria-label="Dismiss">×</button>`;
+  document.body.appendChild(el);
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-instact]'); if (!b) return;
+    if (b.dataset.instact === 'install'){ await promptInstall(); hideInstallBanner(); }
+    else { try { localStorage.setItem(INSTALL_DISMISS_KEY, String(Date.now())); } catch (err) {} hideInstallBanner(); }
+  });
+}
+async function promptInstall(){
+  if (deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch (e) {}
+    deferredInstallPrompt = null;
+    hideInstallBanner();
+    return true;
+  }
+  openInstallGuide();
+  return false;
+}
+function openInstallGuide(){
+  openModal(`
+    <h3>📲 Install SynQ</h3>
+    <p class="small muted" style="line-height:1.6;margin:6px 0 4px">Get the full-screen app experience from your home screen. It takes about 10 seconds:</p>
+    <div class="ssec">Android (Chrome)</div>
+    <p class="small" style="line-height:1.75">1. Tap the <strong>⋮ menu</strong> at the top-right of Chrome.<br>2. Tap <strong>“Add to Home screen”</strong> or <strong>“Install app”</strong>, then confirm.</p>
+    <div class="ssec" style="margin-top:12px">iPhone (Safari)</div>
+    <p class="small" style="line-height:1.75">1. Tap the <strong>Share</strong> button at the bottom of Safari.<br>2. Scroll and tap <strong>“Add to Home Screen”</strong>, then tap <strong>Add</strong>.</p>
+    <button class="btn primary block" data-act="modal-close" style="margin-top:14px">Done</button>
+  `, { sticky: false });
+}
+
+/* ---------- message sound + browser notifications ----------
+   One shared AudioContext for the whole app. Browsers keep it 'suspended'
+   until a real user gesture, so every pointerdown/keydown resumes it (and
+   plays a silent buffer, which is what iOS Safari needs). Without this the
+   old beep silently never played on most phones. */
+let _sndCtx = null;
+function sndCtx(){
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!_sndCtx){ try { _sndCtx = new Ctx(); } catch (e) { return null; } }
+  return _sndCtx;
+}
+function unlockAudio(){
+  const ctx = sndCtx(); if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  try {
+    const buf = ctx.createBuffer(1, 1, 22050);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.start(0);
+  } catch (e) {}
+}
+document.addEventListener('pointerdown', unlockAudio, { passive: true });
+document.addEventListener('keydown', unlockAudio);
+async function playMessageSound(force){
+  if (!force && !prefs.sound) return;
+  const ctx = sndCtx(); if (!ctx) return;
+  try {
+    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') return;
+    const t0 = ctx.currentTime;
+    const tone = (freq, at, dur, vol) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t0 + at); o.stop(t0 + at + dur + 0.05);
+    };
+    tone(1318.5, 0, 0.16, 0.10);   /* soft pop */
+    tone(1760.0, 0.09, 0.26, 0.08); /* gentle second tone */
+  } catch (e) {}
+}
+async function showDmNotification(conv, msg){
+  if (!prefs.notif) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!document.hidden && msg.conversation_id === S.openConvId) return;
+  const prof = S.profiles && S.profiles.get ? S.profiles.get(msg.sender_id) : null;
+  const name = (prof && prof.display_name) || 'New message';
+  let body = String(msg.body || '');
+  if (body.startsWith('img|')) body = '📷 Photo';
+  else if (body.startsWith('file|')) body = '📎 File: ' + (body.split('|')[2] || 'attachment');
+  body = body.slice(0, 120);
+  const opts = { body, icon: '/icon-192.png', tag: msg.conversation_id };
+  const open = () => { try { window.focus(); } catch (e) {} openConversation(msg.conversation_id); };
+  try {
+    if ('serviceWorker' in navigator){
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg){ reg.showNotification(name, opts); return; }
+    }
+    const n = new Notification(name, opts);
+    n.onclick = () => { open(); n.close(); };
+  } catch (e) { /* notifications unsupported here — sound still plays */ }
 }
 function updateConvPreview(convId, msg, mine){
   const conv = S.convs.find(c => c.id === convId);
   if (!conv) { debouncedLoadConvs(); return; }
   if (conv.myHiddenAt){ conv.myHiddenAt = null; sb.from('conversation_members').update({ hidden_at: null }).eq('conversation_id', convId).eq('user_id', me()).then(()=>{}, ()=>{}); }
-  if (!mine && prefs.sound && convId !== S.openConvId) beep();
+  if (!mine && !conv.myMuted){
+    playMessageSound();
+    showDmNotification(conv, msg);
+  }
   conv.lastMsg = msg; conv.last_message_at = msg.created_at;
   if (!mine && convId !== S.openConvId){
     /* Count each incoming message exactly once. loadConversations seeds
@@ -1629,6 +1785,7 @@ function subscribeRealtime(){
   roomCh.subscribe();
   S.channels.push(roomCh);
   subscribeP2PInbox();
+  setTimeout(maybeShowInstallBanner, 1500);
   /* Poll fallback while the Ghost view is open: keeps the room lists
      fresh (<=12s) even for any event RLS keeps from this client.
      Realtime normally beats it to the update. The handle is stored so
@@ -1672,6 +1829,7 @@ function onMemberUpdate(row){
 }
 function onIncomingGhost(msg){
   if (!msg) return;
+  if (msg.sender_id && msg.sender_id !== me()) playMessageSound();
   if (msg.room_id === S.openRoomId && !S.roomMessages.some(m => m.id === msg.id)){
     S.roomMessages.push(msg);
     appendGhostDom(msg);
@@ -2461,7 +2619,8 @@ function settingsMainHtml(){
         <label class="switch"><input type="checkbox" id="notifToggle" ${prefs.notif ? 'checked' : ''}><span class="track"></span></label></div>
       <div class="kv"><span class="k">Message sound</span>
         <label class="switch"><input type="checkbox" id="soundToggle" ${prefs.sound ? 'checked' : ''}><span class="track"></span></label></div>
-      <p class="small muted" style="line-height:1.6">Preferences are stored on this device. SynQ does not send push notifications yet; the sound plays a soft beep for new messages while the app is open.</p>
+      <button class="btn block" data-act="test-sound" style="margin-top:10px">🔊 Test sound</button>
+      <p class="small muted" style="line-height:1.6">Preferences are stored on this device. The chime plays for new messages while SynQ is open, and browser alerts appear when SynQ is open in a background tab. SynQ does not send push notifications while the app is fully closed yet.</p>
     </div>
 
 `],
@@ -2496,7 +2655,7 @@ function settingsMainHtml(){
   const rowDefs = [
     ['account', '👤', 'Account', 'Status, email, phone & log out', 'account status email google upgrade log out registered guest phone'],
     ['privacy', '🔒', 'Privacy', 'Public/Private, blocked, disappearing', 'privacy public private blocked disappearing messages'],
-    ['backup', '💾', 'Chats & Backup', 'Drive backup, local export, chat theme', 'chats backup google drive local json restore export theme'],
+    ['backup', '💾', 'Chats & Backup', 'Drive backup & local export', 'chats backup google drive local json restore export theme'],
     ['appearance', '🎨', 'Appearance', 'Light/Dark theme, chat wallpaper', 'appearance theme light dark wallpaper'],
     ['notifications', '🔔', 'Notifications', 'Message alerts & sound', 'notifications sound alerts'],
     ['storage', '🗄️', 'Storage & Data', 'Media usage & clear cache', 'storage data cache clear space'],
@@ -2505,6 +2664,7 @@ function settingsMainHtml(){
   const rows = rowDefs.map(([page, ic, tt, d, s]) =>
     `<div class="srow set-row" data-act="settings-open" data-page="${page}" data-search="${s}"><div class="sic">${ic}</div><div class="slab"><div class="t">${tt}</div><div class="d">${d}</div></div><span class="chev">›</span></div>`).join('')
     + `<div class="srow set-row" data-act="invite-share" data-search="invite friend share link"><div class="sic">💌</div><div class="slab"><div class="t">Invite a Friend</div><div class="d">Share SynQ link</div></div><span class="chev">›</span></div>`
+    + (isInstalledApp() ? '' : `<div class="srow set-row" data-act="install-app" data-search="install app add to home screen fullscreen pwa"><div class="sic">📲</div><div class="slab"><div class="t">Install App / Add to Home Screen</div><div class="d">Open SynQ in full screen from your home screen</div></div><span class="chev">›</span></div>`)
     + ((S.user && (S.user.email || '').toLowerCase() === 'amartyakushwaha30@gmail.com')
       ? `<div class="srow set-row" data-act="admin-open" data-search="admin panel manage users reports rooms"><div class="sic">🛡️</div><div class="slab"><div class="t">Admin Panel</div><div class="d">Manage users, reports & rooms</div></div><span class="chev">›</span></div>`
       : '');
@@ -3177,6 +3337,10 @@ document.addEventListener('click', async e => {
     case 'p2p-accept': acceptP2P(el.dataset.tid); break;
     case 'p2p-decline': declineP2P(el.dataset.tid); break;
     case 'p2p-cancel': cancelP2P(el.dataset.tid); break;
+    case 'test-sound': unlockAudio(); setTimeout(() => playMessageSound(true), 60); break;
+    case 'p2p-retry': retryTransfer(el.dataset.tid); break;
+    case 'p2p-dismiss': { const ft = S.p2pFailed[el.dataset.tid]; if (ft) delete S.p2pFailed[el.dataset.tid]; const c = document.getElementById('p2p-' + el.dataset.tid); if (c) c.remove(); break; }
+    case 'zap-retry': { const zt = Object.values(S.p2pFailed).find(x => x.mode === 'zap'); if (zt) retryTransfer(zt.tid); break; }
     case 'backup-local': localBackup(el); break;
     case 'backup-drive': driveBackup(el); break;
     case 'restore-drive': driveRestore(el); break;
@@ -3201,6 +3365,7 @@ document.addEventListener('click', async e => {
     case 'import-contacts': importPhoneContacts(); break;
     case 'invite-share': shareInvite(); break;
     case 'admin-open': window.location.href = '/admin.html'; break;
+    case 'install-app': promptInstall(); break;
     case 'invite-copy': { const inv = inviteText(); if (navigator.clipboard) navigator.clipboard.writeText(inv.text).then(() => toast('Invite link copied')); break; }
     case 'disappear-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setDisappearing(conv, Number(el.dataset.v), el); break; }
     case 'chat-theme-set': { const conv = S.convs.find(c => c.id === S.openConvId); if (conv) setChatTheme(conv, el.dataset.v, el); break; }
@@ -3289,7 +3454,19 @@ document.addEventListener('input', e => {
     autoGrow(t);
     if (key && (key.startsWith('c:') || key.startsWith('r:'))) notifyTyping();
   }
-  if (t.id === 'notifToggle'){ prefs.notif = t.checked; savePrefs(); toast(t.checked ? 'Notification preference saved (device only)' : 'Notifications off (device preference)'); }
+  if (t.id === 'notifToggle'){
+    prefs.notif = t.checked; savePrefs();
+    if (t.checked){
+      if (!('Notification' in window)) toast('This browser does not support notifications');
+      else if (Notification.permission === 'denied') toast('Browser notifications are blocked — allow them for this site in your browser site settings');
+      else if (Notification.permission === 'default'){
+        Notification.requestPermission().then(perm => {
+          if (perm === 'granted') toast('Notifications on — you will get alerts for new messages');
+          else toast('Browser notifications are blocked — allow them for this site in your browser site settings');
+        }).catch(() => {});
+      } else toast('Notifications on');
+    } else toast('Notifications off');
+  }
 });
 document.addEventListener('change', async e => {
   if (e.target && e.target.id === 'publicToggle'){
@@ -3300,7 +3477,11 @@ document.addEventListener('change', async e => {
     renderList();
     toast(v ? 'Public account — people can find you by name or @username' : 'Private account — only your exact phone number can find you');
   }
-  if (e.target && e.target.id === 'soundToggle'){ prefs.sound = e.target.checked; savePrefs(); toast(prefs.sound ? 'Message sound on' : 'Message sound off'); }
+  if (e.target && e.target.id === 'soundToggle'){
+    prefs.sound = e.target.checked; savePrefs();
+    toast(prefs.sound ? 'Message sound on' : 'Message sound off');
+    if (prefs.sound){ unlockAudio(); setTimeout(() => playMessageSound(), 80); }
+  }
   if (e.target && e.target.id === 'avatarFile'){
     openAvatarCrop(e.target.files && e.target.files[0]);
     e.target.value = '';
@@ -3346,7 +3527,40 @@ const p2pSleep = ms => new Promise(r => setTimeout(r, ms));
 S.p2pSendCh = {};       // userId -> channel used to send to that user
 S.p2pOffers = {};       // tid -> incoming offer waiting for accept/decline
 S.p2pLive = {};         // tid -> active transfer state
+S.p2pFailed = {};       // tid -> failed transfer state (for the Retry button)
 S.zap = null;           // Nearby Zap session state (sender waiting / scanning)
+/* ICE: /api/turn returns short-lived TURN credentials when a provider key is
+   configured on the server; otherwise this public fallback (Google STUN +
+   Metered Open Relay shared TURN) is used. STUN-only cannot cross symmetric
+   NATs (Jio/Airtel CGNAT), which is why a relay entry must always be here. */
+const P2P_STALL_MS = 12000;
+const FALLBACK_ICE = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+];
+let _iceCache = null, _icePromise = null;
+function getIceServers(){
+  if (_iceCache) return Promise.resolve(_iceCache);
+  if (_icePromise) return _icePromise;
+  _icePromise = (async () => {
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 2500);
+      const r = await fetch('/api/turn', { signal: ctl.signal });
+      clearTimeout(to);
+      if (r.ok){
+        const j = await r.json();
+        if (j && Array.isArray(j.iceServers) && j.iceServers.length){ _iceCache = j.iceServers; return _iceCache; }
+      }
+    } catch (e) { /* offline or not deployed — use the fallback */ }
+    _iceCache = FALLBACK_ICE;
+    return _iceCache;
+  })();
+  return _icePromise;
+}
 function p2pSend(toUserId, event, payload){
   return new Promise(resolve => {
     let ch = S.p2pSendCh[toUserId];
@@ -3369,6 +3583,14 @@ function subscribeP2PInbox(){
   ch.on('broadcast', { event: 'decline' }, ({ payload }) => onP2PDecline(payload));
   ch.on('broadcast', { event: 'cancel' }, ({ payload }) => onP2PCancel(payload));
   ch.on('broadcast', { event: 'signal' }, ({ payload }) => onP2PSignal(payload));
+  ch.on('broadcast', { event: 'retry' }, ({ payload }) => {
+    const ft = S.p2pFailed[payload.tid];
+    if (ft && ft.role === 'sender' && ft.files){
+      delete S.p2pFailed[payload.tid];
+      const fs = ft.files.map(f => f.file).filter(Boolean);
+      if (fs.length) startTurboOffer(fs);
+    }
+  });
   ch.subscribe();
   S.channels.push(ch);
 }
@@ -3428,13 +3650,18 @@ function fmtEta(sec){
   if (sec < 60) return ' · ~' + Math.max(1, Math.round(sec)) + 's left';
   return ' · ~' + Math.floor(sec / 60) + 'm ' + String(Math.round(sec % 60)).padStart(2, '0') + 's left';
 }
+function setNetStatus(t, text){ t.netStatus = text; turboUi(t); }
 function turboUi(t){
   const done = t.role === 'sender' ? t.sentBytes : t.recvBytes;
   const total = t.totalSize || 0;
   const cur = t.files[Math.min(t.curFile || 0, t.files.length - 1)];
-  let line = humanSize(done) + ' of ' + humanSize(total);
-  if (t.speed > 0) line += ' · ' + (t.speed / 1048576).toFixed(1) + ' MB/s' + fmtEta(t.speed > 0 ? (total - done) / t.speed : null);
-  if (cur && !t.done) line += ' · ' + cur.name;
+  let line;
+  if (!t.done && done === 0 && t.netStatus) line = t.netStatus + ' · ' + humanSize(total);
+  else {
+    line = humanSize(done) + ' of ' + humanSize(total);
+    if (t.speed > 0) line += ' · ' + (t.speed / 1048576).toFixed(1) + ' MB/s' + fmtEta(t.speed > 0 ? (total - done) / t.speed : null);
+    if (cur && !t.done) line += ' · ' + cur.name;
+  }
   if (t.mode === 'zap'){
     const st = document.getElementById('zapStatus'); if (st) st.textContent = line;
     const fill = document.getElementById('zapFill'); if (fill) fill.style.width = (total ? Math.min(100, (done / total) * 100) : 0) + '%';
@@ -3453,6 +3680,7 @@ function turboFinishUi(t, text){
   } else p2pFinishCard(t.tid, text);
 }
 function startTurboTicker(t){
+  if (!t.startedAt) t.startedAt = Date.now();
   let lastBytes = t.role === 'sender' ? t.sentBytes : t.recvBytes;
   let lastAt = Date.now();
   t.ticker = setInterval(() => {
@@ -3462,20 +3690,83 @@ function startTurboTicker(t){
     t.speed = t.speed ? (t.speed * 0.5 + inst * 0.5) : inst;
     lastBytes = cur; lastAt = now;
     turboUi(t);
+    /* Stall watchdog: never sit silently at 0 B. If nothing has moved and
+       ICE is not connected 12 s after the handshake started (or the link
+       dropped 6 s ago), fail loudly with an actionable message + Retry. */
+    if (!t.done && !t.failed && cur === 0){
+      const ice = t.pc ? (t.pc.iceConnectionState || '') : '';
+      const iceOk = ice === 'connected' || ice === 'completed';
+      if (!iceOk && now - t.startedAt > P2P_STALL_MS)
+        failTransfer(t, 'Connection blocked by network — try same Wi-Fi/Hotspot or retry');
+      else if (t.discAt && now - t.discAt > 6000)
+        failTransfer(t, 'Connection blocked by network — try same Wi-Fi/Hotspot or retry');
+    }
   }, 500);
   t.statsTimer = setInterval(async () => {
-    if (!t.pc || t.pc.connectionState !== 'connected') return;
+    if (!t.pc) return;
+    const cs = t.pc.connectionState, ice = t.pc.iceConnectionState;
+    if (cs !== 'connected' && ice !== 'connected' && ice !== 'completed') return;
     try {
       const stats = await t.pc.getStats();
       let pair = null, local = null;
       stats.forEach(s => { if (s.type === 'candidate-pair' && (s.state === 'succeeded' || s.nominated)) pair = s; });
       if (pair) stats.forEach(s => { if (s.id === pair.localCandidateId) local = s; });
       if (local){
-        const b = local.candidateType === 'host' ? '⚡ Local Wi-Fi (Zero Data)' : '🌐 Direct Internet P2P';
+        const b = local.candidateType === 'host' ? '⚡ Direct Wi-Fi (LAN)'
+          : local.candidateType === 'relay' ? '🔁 Relay (TURN)'
+          : '🌐 Direct Internet P2P';
         if (b !== t.badge){ t.badge = b; turboUi(t); }
       }
     } catch (e) {}
   }, 2000);
+}
+/* ---------- failure state: clear message + Retry, never a silent 0 B ---------- */
+function failTransfer(t, msg){
+  if (!t || t.done || t.failed) return;
+  t.failed = true;
+  clearTimeout(t.timer);
+  if (t.ticker) clearInterval(t.ticker);
+  if (t.statsTimer) clearInterval(t.statsTimer);
+  for (const dc of (t.dcs || [])){ try { dc.close(); } catch (e) {} }
+  try { if (t.pc) t.pc.close(); } catch (e) {}
+  delete S.p2pLive[t.tid];
+  if (t.mode === 'zap' && S.zap && S.zap.tid === t.tid) S.zap.tid = null;
+  S.p2pFailed[t.tid] = t;
+  zapWakeUnlock();
+  if (t.mode === 'zap'){
+    const st = document.getElementById('zapStatus'); if (st) st.textContent = msg;
+    const rb = document.getElementById('zapRetryBtn'); if (rb) rb.classList.remove('hidden');
+    const bd = document.getElementById('zapBadge'); if (bd) bd.textContent = '';
+  } else {
+    const card = document.getElementById('p2p-' + t.tid);
+    if (card){
+      p2pStatus(t.tid, msg);
+      const row = card.querySelector('.row');
+      if (row) row.innerHTML = `<button class="btn primary sm" data-act="p2p-retry" data-tid="${t.tid}">Retry</button><button class="btn sm" data-act="p2p-dismiss" data-tid="${t.tid}">Close</button>`;
+    }
+  }
+}
+async function retryTransfer(tid){
+  const t = S.p2pFailed[tid]; if (!t) return;
+  delete S.p2pFailed[tid];
+  if (t.mode === 'zap'){
+    const rb = document.getElementById('zapRetryBtn'); if (rb) rb.classList.add('hidden');
+    if (t.role === 'sender'){
+      const st = document.getElementById('zapStatus');
+      if (st) st.textContent = 'Waiting for the receiver to connect again…';
+      const w = document.getElementById('zapWait'); if (w) w.textContent = 'Waiting for the receiver to connect…';
+    } else if (S.zap && S.zap.code) zapJoin(S.zap.code);
+    return;
+  }
+  const card = document.getElementById('p2p-' + tid); if (card) card.remove();
+  if (t.role === 'sender'){
+    const fs = (t.files || []).map(f => f.file).filter(Boolean);
+    if (fs.length) startTurboOffer(fs);
+    else toast('The file is no longer available — pick it again');
+  } else {
+    await p2pSend(t.peer, 'retry', { tid, to: t.peer });
+    toast('Asked ' + (t.title || 'them') + ' to resend — a new offer will appear here');
+  }
 }
 /* ---------- wake lock ---------- */
 async function zapWakeLock(){
@@ -3494,19 +3785,93 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && Object.keys(S.p2pLive || {}).length) zapWakeLock();
 });
 /* ---------- peer connection ---------- */
-function newPC(t){
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+async function makePC(t){
+  const iceServers = await getIceServers();
+  const pc = new RTCPeerConnection({ iceServers });
+  t.pc = pc;
   pc.onicecandidate = e => { if (e.candidate) t.sendSignal({ tid: t.tid, kind: 'ice', data: e.candidate.toJSON() }); };
+  pc.oniceconnectionstatechange = () => onIceState(t);
+  pc.onconnectionstatechange = () => onIceState(t);
   return pc;
+}
+function onIceState(t){
+  if (!t.pc || t.done || t.failed) return;
+  const s = t.pc.iceConnectionState || t.pc.connectionState;
+  if (s === 'new' || s === 'checking') setNetStatus(t, 'Connecting peer...');
+  else if (s === 'connected' || s === 'completed'){ t.connectedAt = t.connectedAt || Date.now(); if (t.netStatus) { t.netStatus = ''; turboUi(t); } }
+  else if (s === 'disconnected'){ t.discAt = Date.now(); setNetStatus(t, 'Connection lost — waiting for it to come back…'); }
+  else if (s === 'failed') failTransfer(t, 'Connection blocked by network — try same Wi-Fi/Hotspot or retry');
+}
+/* ICE candidates routinely arrive BEFORE the SDP answer/offer has been
+   applied. addIceCandidate() with no remoteDescription throws and the
+   candidate is lost forever — the classic 0 B deadlock. Always queue first,
+   flush after every setRemoteDescription. */
+function queueIce(t, data){
+  (t.pendingIce = t.pendingIce || []).push(data);
+  flushIce(t);
+}
+async function flushIce(t){
+  if (!t.pc || !t.pc.remoteDescription || !t.pendingIce || !t.pendingIce.length) return;
+  const cands = t.pendingIce.splice(0, t.pendingIce.length);
+  for (const c of cands){
+    try { await t.pc.addIceCandidate(new RTCIceCandidate(c)); } catch (e) { /* stale candidate */ }
+  }
 }
 function wireReceiverChannels(t){
   t.pc.ondatachannel = e => {
     const dc = e.channel;
     dc.binaryType = 'arraybuffer';
     t.dcs.push(dc);
+    /* Attach onmessage synchronously — never gate the data path on a file
+       picker or any other await. */
     dc.onmessage = ev => onTurboData(t, ev.data);
-    dc.onclose = () => { if (!t.done && !t.failed) turboFinishUi(t, 'Connection closed.'); };
+    dc.onclose = () => { /* the pc ICE state owns failure reporting now */ };
   };
+}
+/* Sender channels: 4 are created for striping, but the pump starts as soon
+   as the FIRST one opens (with a short grace for its siblings) and uses
+   whichever channels are open — one reliable channel always beats waiting
+   forever for four. */
+function setupSenderChannels(t, pc){
+  for (let i = 0; i < P2P_CHANNELS; i++){
+    const dc = pc.createDataChannel('turbo' + i);
+    dc.binaryType = 'arraybuffer';
+    dc.bufferedAmountLowThreshold = 1024 * 1024;
+    t.dcs.push(dc);
+    dc.onopen = () => {
+      if (!t.pumpStarted && !t.done && !t.failed){
+        t.pumpStarted = true;
+        setTimeout(() => { if (!t.done && !t.failed) pumpTurbo(t); }, 700);
+      }
+    };
+    dc.onclose = () => {};
+  }
+}
+function openDcs(t){ return (t.dcs || []).filter(dc => dc.readyState === 'open'); }
+/* Disk writer for very large files: chunks that arrive before the writer is
+   ready (or out of order across channels) wait in f.parts and are drained
+   strictly in order. */
+async function drainWriter(f){
+  if (f.draining) return;
+  f.draining = true;
+  try {
+    while (f.writer && f.parts[f.nextWrite]){
+      const buf = f.parts[f.nextWrite];
+      delete f.parts[f.nextWrite];
+      await f.writer.write(buf);
+      f.nextWrite++;
+    }
+  } catch (e) { f.writer = null; }
+  f.draining = false;
+}
+function attachWriter(f, handle){
+  (async () => {
+    try {
+      f.handle = handle;
+      f.writer = await handle.createWritable();
+      drainWriter(f);
+    } catch (e) { f.writer = null; }
+  })();
 }
 /* ---------- DM: offer / accept ---------- */
 function startP2POffer(file){ return startTurboOffer([file]); }
@@ -3558,19 +3923,24 @@ async function acceptP2P(tid){
   t.sendSignal = p => p2pSend(t.peer, 'signal', { ...p, to: t.peer });
   S.p2pLive[tid] = t;
   mountP2PCards();
-  /* Save-to-disk pickers must be opened inside this click gesture. */
-  if (window.showSaveFilePicker){
-    for (const f of t.files){
-      try { f.handle = await window.showSaveFilePicker({ suggestedName: f.name.replace(/[\\/:*?"<>|]/g, '_') }); }
-      catch (e) { f.handle = null; }
-      if (f.handle){ try { f.writer = await f.handle.createWritable(); } catch (e) { f.writer = null; } }
-    }
+  /* Files up to ~250 MB assemble in memory (Blob) — no picker at all.
+     For a larger first file, the save picker is FIRED inside this click
+     gesture but never awaited: the handshake below starts immediately and
+     early chunks wait in memory, then drain to disk in order. On Android
+     Chrome (no showSaveFilePicker) everything uses the Blob path. */
+  if (window.showSaveFilePicker && offerTotal(o) > 250 * 1024 * 1024 && t.files.length){
+    const f0 = t.files[0];
+    try {
+      window.showSaveFilePicker({ suggestedName: f0.name.replace(/[\\/:*?"<>|]/g, '_') })
+        .then(handle => attachWriter(f0, handle))
+        .catch(() => { /* dismissed — Blob fallback stays active */ });
+    } catch (e) { /* picker unavailable — Blob fallback */ }
   }
-  const pc = newPC(t);
-  t.pc = pc;
+  const pc = await makePC(t);
   wireReceiverChannels(t);
+  t.startedAt = Date.now();
   await p2pSend(o.from, 'accept', { tid, to: o.from });
-  p2pStatus(tid, 'Connecting…');
+  setNetStatus(t, 'Connecting peer...');
   zapWakeLock();
   startTurboTicker(t);
 }
@@ -3584,18 +3954,10 @@ async function onP2PAccept(p){
   const t = S.p2pLive[p.tid];
   if (!t || t.role !== 'sender') return;
   clearTimeout(t.timer);
-  turboUi(t);
-  const pc = newPC(t);
-  t.pc = pc;
-  let opened = 0;
-  for (let i = 0; i < P2P_CHANNELS; i++){
-    const dc = pc.createDataChannel('turbo' + i);
-    dc.binaryType = 'arraybuffer';
-    dc.bufferedAmountLowThreshold = 1024 * 1024;
-    t.dcs.push(dc);
-    dc.onopen = () => { opened++; if (opened === P2P_CHANNELS) pumpTurbo(t); };
-    dc.onclose = () => { if (!t.done && !t.failed) turboFinishUi(t, 'Connection closed.'); };
-  }
+  setNetStatus(t, 'Connecting peer...');
+  const pc = await makePC(t);
+  setupSenderChannels(t, pc);
+  t.startedAt = Date.now();
   zapWakeLock();
   startTurboTicker(t);
   const offer = await pc.createOffer();
@@ -3614,39 +3976,44 @@ function onP2PCancel(p){
 }
 async function onP2PSignal(p){
   const t = S.p2pLive[p.tid]; if (!t) return;
-  if (!t.pc){
-    /* Zap receiver: the first signal creates our peer connection. */
-    if (t.role === 'receiver' && p.kind === 'sdp'){
+  if (p.kind === 'ice'){ queueIce(t, p.data); return; }
+  if (p.kind !== 'sdp') return;
+  /* Serialize SDP handling per transfer: an answer must never race the
+     offer that triggered it, and queued ICE flushes right after each
+     setRemoteDescription. */
+  t.sdpChain = (t.sdpChain || Promise.resolve()).then(async () => {
+    if (!t.pc){
+      /* Zap receiver: the first SDP signal creates our peer connection. */
+      if (t.role !== 'receiver') return;
       if (p.files && p.files.length && !t.files.length){
         t.files = p.files.map(f => ({ name: f.name, size: f.size, mime: f.mime || '', chunks: Math.ceil((f.size || 0) / P2P_CHUNK), got: 0, parts: [], pending: {}, nextWrite: 0, writer: null, handle: null, complete: false }));
         t.totalSize = t.files.reduce((a, f) => a + f.size, 0);
       }
-      const pc = newPC(t);
-      t.pc = pc;
+      await makePC(t);
       wireReceiverChannels(t);
+      t.startedAt = Date.now();
       startTurboTicker(t);
       zapWakeLock();
-    } else return;
-  }
-  try {
-    if (p.kind === 'sdp'){
+    }
+    try {
       const desc = new RTCSessionDescription(p.data);
       await t.pc.setRemoteDescription(desc);
+      await flushIce(t);
       if (desc.type === 'offer'){
         const ans = await t.pc.createAnswer();
         await t.pc.setLocalDescription(ans);
         await t.sendSignal({ tid: p.tid, kind: 'sdp', data: t.pc.localDescription.toJSON() });
       }
-    } else if (p.kind === 'ice'){
-      await t.pc.addIceCandidate(new RTCIceCandidate(p.data));
-    }
-  } catch (e){ console.error('turbo signal', e); }
+    } catch (e){ console.error('turbo signal', e); }
+  });
+  return t.sdpChain;
 }
-/* ---------- sender pump: 4 channels, striped chunks ---------- */
+/* ---------- sender pump: chunks striped over whichever channels are open ---------- */
 async function pumpTurbo(t){
-  const dcs = t.dcs;
   try {
-    dcs[0].send(JSON.stringify({ type: 'meta', files: t.files.map(f => ({ name: f.name, size: f.size, mime: f.mime, chunks: f.chunks })) }));
+    const firstOpen = () => openDcs(t)[0];
+    if (!firstOpen()) throw new Error('no open channel');
+    firstOpen().send(JSON.stringify({ type: 'meta', files: t.files.map(f => ({ name: f.name, size: f.size, mime: f.mime, chunks: f.chunks })) }));
     let stripe = 0;
     for (let fi = 0; fi < t.files.length; fi++){
       const f = t.files[fi];
@@ -3654,12 +4021,13 @@ async function pumpTurbo(t){
       for (let ci = 0; ci < f.chunks; ci++){
         if (t.failed) throw new Error('cancelled');
         let buffered = 0;
-        for (const dc of dcs) buffered += dc.bufferedAmount;
+        for (const dc of openDcs(t)) buffered += dc.bufferedAmount;
         while (buffered > P2P_BUFFER_CAP){
           await p2pSleep(30);
           if (t.failed) throw new Error('cancelled');
+          if (!openDcs(t).length) throw new Error('closed');
           buffered = 0;
-          for (const dc of dcs){ if (dc.readyState !== 'open') throw new Error('closed'); buffered += dc.bufferedAmount; }
+          for (const dc of openDcs(t)) buffered += dc.bufferedAmount;
         }
         const slice = await f.file.slice(ci * P2P_CHUNK, Math.min(f.size, (ci + 1) * P2P_CHUNK)).arrayBuffer();
         const msg = new ArrayBuffer(8 + slice.byteLength);
@@ -3668,8 +4036,9 @@ async function pumpTurbo(t){
         dv.setUint16(4, fi);
         dv.setUint16(6, ci === f.chunks - 1 ? 1 : 0);
         new Uint8Array(msg, 8).set(new Uint8Array(slice));
-        const dc = dcs[stripe % dcs.length]; stripe++;
-        if (dc.readyState !== 'open') throw new Error('closed');
+        const open = openDcs(t);
+        if (!open.length) throw new Error('closed');
+        const dc = open[stripe % open.length]; stripe++;
         dc.send(msg);
         t.sentBytes += slice.byteLength;
       }
@@ -3678,18 +4047,19 @@ async function pumpTurbo(t){
     let buffered = 1;
     while (buffered > 0){
       buffered = 0;
-      for (const dc of dcs) buffered += dc.bufferedAmount;
+      for (const dc of openDcs(t)) buffered += dc.bufferedAmount;
       if (buffered > 0) await p2pSleep(60);
       if (t.failed) throw new Error('cancelled');
+      if (!openDcs(t).length) break;
     }
-    dcs[0].send(JSON.stringify({ type: 'done' }));
+    const dc0 = firstOpen();
+    if (dc0) dc0.send(JSON.stringify({ type: 'done' }));
     t.done = true;
     turboUi(t);
     turboFinishUi(t, 'Sent ✓ — files went straight to their device, nothing was uploaded.');
     setTimeout(() => cleanupP2PTransfer(t.tid, true), 1500);
   } catch (e){
-    if (!t.done){ t.failed = true; turboFinishUi(t, 'Transfer interrupted.'); }
-    cleanupP2PTransfer(t.tid);
+    if (!t.done && !t.failed) failTransfer(t, 'Transfer interrupted — check the connection and retry');
   }
 }
 /* ---------- receiver ---------- */
@@ -3721,16 +4091,11 @@ async function onTurboData(t, data){
   const payload = data.slice(8);
   t.recvBytes += payload.byteLength;
   f.got++;
-  if (f.writer){
-    f.pending[ci] = payload;
-    while (f.pending[f.nextWrite]){
-      const buf = f.pending[f.nextWrite]; delete f.pending[f.nextWrite];
-      try { await f.writer.write(buf); } catch (e) { f.writer = null; f.parts = f.parts || []; f.parts[f.nextWrite] = buf; }
-      f.nextWrite++;
-    }
-  } else {
-    f.parts[ci] = payload;
-  }
+  /* Every chunk lands in its slot first; a disk writer (very large files)
+     drains the slots strictly in order, everything else stays in memory
+     for the final Blob. */
+  f.parts[ci] = payload;
+  if (f.writer) drainWriter(f);
   if (fi !== t.curFile && f.got < f.chunks) t.curFile = fi;
   if (f.chunks && f.got >= f.chunks) finalizeTurboFile(t, f);
   turboUi(t);
@@ -3739,6 +4104,10 @@ async function finalizeTurboFile(t, f){
   if (f.complete) return;
   f.complete = true;
   if (f.writer){
+    for (let i = 0; i < 200 && f.nextWrite < (f.chunks || 0); i++){
+      await drainWriter(f);
+      if (f.nextWrite < (f.chunks || 0)) await p2pSleep(50);
+    }
     try { await f.writer.close(); } catch (e) {}
     f.writer = null;
     return;
@@ -3818,7 +4187,7 @@ function openNearbyModal(){
       <div><strong>⚡ Zap transfer</strong> <span class="small" id="zapBadge"></span></div>
       <div class="track" style="display:block"><div class="fill" id="zapFill"></div></div>
       <div class="small muted" id="zapStatus" style="margin-top:6px"></div>
-      <div class="row" style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-act="zap-cancel">Cancel transfer</button></div>
+      <div class="row" style="display:flex;gap:8px;margin-top:8px"><button class="btn sm primary hidden" id="zapRetryBtn" data-act="zap-retry">Retry</button><button class="btn sm" data-act="zap-cancel">Cancel transfer</button></div>
     </div>
     <button class="btn block" data-act="zap-close" style="margin-top:14px">Close</button>
   `, { sticky: false });
@@ -3863,17 +4232,10 @@ async function zapSenderOnJoin(p){
     title: '⚡ Zap sending', sub: '' };
   t.sendSignal = pl => z.ch.send({ type: 'broadcast', event: 'signal', payload: pl }).catch(() => {});
   S.p2pLive[tid] = t;
-  const pc = newPC(t);
-  t.pc = pc;
-  let opened = 0;
-  for (let i = 0; i < P2P_CHANNELS; i++){
-    const dc = pc.createDataChannel('turbo' + i);
-    dc.binaryType = 'arraybuffer';
-    dc.bufferedAmountLowThreshold = 1024 * 1024;
-    t.dcs.push(dc);
-    dc.onopen = () => { opened++; if (opened === P2P_CHANNELS) pumpTurbo(t); };
-    dc.onclose = () => { if (!t.done && !t.failed) turboFinishUi(t, 'Connection closed.'); };
-  }
+  const pc = await makePC(t);
+  setupSenderChannels(t, pc);
+  t.startedAt = Date.now();
+  setNetStatus(t, 'Connecting peer...');
   zapWakeLock();
   startTurboTicker(t);
   const offer = await pc.createOffer();

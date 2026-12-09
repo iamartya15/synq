@@ -114,6 +114,13 @@ header.top .sp{flex:1}
 .viewer-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 .viewer-head .t{font-weight:800;font-size:16px;flex:1;min-width:140px}
 input[type="checkbox"].sel{width:18px;height:18px;accent-color:var(--brand);flex:none;margin-top:12px}
+/* Edge-to-edge on small screens: no outer gaps, safe-area aware */
+@media (max-width:768px){
+  .wrap{max-width:none;width:100%;padding:calc(10px + env(safe-area-inset-top)) 8px calc(48px + env(safe-area-inset-bottom))}
+  .center{padding:calc(12px + env(safe-area-inset-top)) 8px calc(12px + env(safe-area-inset-bottom))}
+  .panel{border-radius:14px}
+  .toast{top:calc(12px + env(safe-area-inset-top))}
+}
 </style>
 </head>
 <body>
@@ -215,17 +222,27 @@ input[type="checkbox"].sel{width:18px;height:18px;accent-color:var(--brand);flex
 
   <section id="tab-files" class="hidden">
     <div class="panel">
-      <div class="tools">
-        <div class="chips" id="bucketFilters">
-          <button class="chip on" data-f="all">All</button>
-          <button class="chip" data-f="chat-media">chat-media</button>
-          <button class="chip" data-f="avatars">avatars</button>
-          <button class="chip" data-f="ai-uploads">ai-uploads</button>
-        </div>
-        <button class="btn sm danger-o" id="btnDeleteSelectedFiles" disabled>Delete Selected (0)</button>
-        <span id="filesTotal" style="color:var(--muted);font-size:13px"></span>
+      <div class="chips" style="margin-bottom:12px">
+        <button class="chip on" data-fsub="files">Files</button>
+        <button class="chip" data-fsub="trash">🗑️ Trash (6h Recovery)</button>
       </div>
-      <div id="fileList"><div class="empty">Loading files…</div></div>
+      <div id="filesWrap">
+        <div class="tools">
+          <div class="chips" id="bucketFilters">
+            <button class="chip on" data-f="all">All</button>
+            <button class="chip" data-f="chat-media">chat-media</button>
+            <button class="chip" data-f="avatars">avatars</button>
+            <button class="chip" data-f="ai-uploads">ai-uploads</button>
+          </div>
+          <button class="btn sm danger-o" id="btnDeleteSelectedFiles" disabled>Delete Selected (0)</button>
+          <span id="filesTotal" style="color:var(--muted);font-size:13px"></span>
+        </div>
+        <div id="fileList"><div class="empty">Loading files…</div></div>
+      </div>
+      <div id="trashWrap" class="hidden">
+        <p class="small" style="color:var(--muted);margin:0 0 10px;line-height:1.55">Deleted files stay here for <strong>6 hours</strong>. Restore puts a file back exactly where it was; Delete Forever removes it immediately. Anything left when the timer ends is purged automatically.</p>
+        <div id="trashList"><div class="empty">Loading trash…</div></div>
+      </div>
     </div>
   </section>
 
@@ -343,7 +360,7 @@ async function gate(){
   show('viewDash');
   renderStats(stats);
   loadStorageMeter();
-  loadUsers(); loadConvs(); loadRooms(); loadFiles(); loadReports(); loadAudit();
+  loadUsers(); loadConvs(); loadRooms(); loadFiles(); loadReports(); loadAudit(); loadTrash();
 }
 sb.auth.onAuthStateChange(() => { gate(); });
 
@@ -703,10 +720,12 @@ function syncFileSelBtn(){
   b.disabled = selectedFiles.size === 0;
   b.textContent = `Delete Selected (${selectedFiles.size})`;
 }
+let lastFiles = [];
 async function loadFiles(){
   const { data, error } = await sb.rpc('admin_list_storage_files', { bucket_filter: bucketFilter });
   if (error) { $('fileList').innerHTML = `<div class="err">Could not load files: ${esc(error.message)}</div>`; return; }
   const files = data && Array.isArray(data.files) ? data.files : [];
+  lastFiles = files;
   const totals = data && Array.isArray(data.totals) ? data.totals : [];
   const used = totals.reduce((a, t) => a + (Number(t.total_bytes) || 0), 0);
   $('filesTotal').textContent = `Total on server: ${humanBytes(used)}`;
@@ -741,32 +760,144 @@ $('fileList').addEventListener('click', async (e) => {
   }
   const df = e.target.closest('[data-delfile]');
   if (df) {
-    const ok = await confirmModal({ title: 'Delete this file?', body: `<strong>${esc(df.dataset.name.split('/').pop())}</strong> will be permanently removed from server storage.`, confirmLabel: 'Delete file', danger: true });
+    const ok = await confirmModal({ title: 'Move this file to Trash?', body: `<strong>${esc(df.dataset.name.split('/').pop())}</strong> will be moved to the Trash bin. You can restore it within <strong>6 hours</strong>; after that it is permanently deleted.`, confirmLabel: 'Move to Trash', danger: true });
     if (ok === null) return;
-    await deleteFile(df.dataset.delfile, df.dataset.name);
-    loadFiles(); loadStorageMeter(); loadAudit();
+    await trashFile(df.dataset.delfile, df.dataset.name, (lastFiles || []).find(f => f.bucket_id === df.dataset.delfile && f.name === df.dataset.name));
+    loadFiles(); loadStorageMeter(); loadAudit(); loadTrash();
   }
 });
-async function deleteFile(bucket, name){
+/* Soft delete: copy the object into the private admin-trash bucket, record
+   it via admin_trash_file (audit-logged), then remove the original. */
+async function trashFile(bucket, name, meta){
+  const base = String(name).split('/').pop();
+  const trashPath = crypto.randomUUID() + '_' + base;
+  const { data: blob, error: dlErr } = await sb.storage.from(bucket).download(name);
+  if (dlErr || !blob) { toast('Could not read the file: ' + (dlErr ? dlErr.message : 'empty')); return false; }
+  const { error: upErr } = await sb.storage.from('admin-trash').upload(trashPath, blob, { contentType: (meta && meta.mime_type) || blob.type || 'application/octet-stream', upsert: false });
+  if (upErr) { toast('Trash copy failed: ' + upErr.message); return false; }
+  const { error: rpcErr } = await sb.rpc('admin_trash_file', {
+    p_bucket: bucket, p_path: name, p_trash_path: trashPath, p_file_name: base,
+    p_mime: (meta && meta.mime_type) || blob.type || null,
+    p_size: (meta && meta.size_bytes) || blob.size || 0,
+    p_owner: (meta && meta.owner) || null
+  });
+  if (rpcErr) { toast('Trash record failed: ' + rpcErr.message); return false; }
   const { error: rmErr } = await sb.storage.from(bucket).remove([name]);
-  if (rmErr) { toast('Delete failed: ' + rmErr.message); return false; }
-  await sb.rpc('admin_delete_storage_file', { bucket, object_name: name }); /* audit log entry */
+  if (rmErr) { toast('Original removal failed: ' + rmErr.message); return false; }
   selectedFiles.delete(bucket + '|' + name);
   return true;
 }
 $('btnDeleteSelectedFiles').onclick = async () => {
   const keys = [...selectedFiles];
   if (!keys.length) return;
-  const ok = await confirmModal({ title: `Delete ${keys.length} files?`, body: `The selected files will be permanently removed from server storage. This cannot be undone.`, confirmLabel: `Delete ${keys.length} files`, danger: true });
+  const ok = await confirmModal({ title: `Move ${keys.length} files to Trash?`, body: `The selected files will be moved to the Trash bin and can be restored within <strong>6 hours</strong>. After that they are permanently deleted.`, confirmLabel: `Move ${keys.length} to Trash`, danger: true });
   if (ok === null) return;
   let done = 0;
   for (const k of keys) {
     const i = k.indexOf('|');
-    if (await deleteFile(k.slice(0, i), k.slice(i + 1))) done++;
+    const meta = (lastFiles || []).find(f => f.bucket_id === k.slice(0, i) && f.name === k.slice(i + 1));
+    if (await trashFile(k.slice(0, i), k.slice(i + 1), meta)) done++;
   }
-  toast(`Deleted ${done} of ${keys.length} files`);
-  syncFileSelBtn(); loadFiles(); loadStorageMeter(); loadAudit();
+  toast(`Moved ${done} of ${keys.length} files to Trash`);
+  syncFileSelBtn(); loadFiles(); loadStorageMeter(); loadAudit(); loadTrash();
 };
+
+/* ---------- trash bin (6h recovery) ---------- */
+let trashRows = [];
+let trashTimer = null;
+document.querySelectorAll('[data-fsub]').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('[data-fsub]').forEach(x => x.classList.toggle('on', x === b));
+    const isTrash = b.dataset.fsub === 'trash';
+    $('filesWrap').classList.toggle('hidden', isTrash);
+    $('trashWrap').classList.toggle('hidden', !isTrash);
+    if (isTrash) loadTrash();
+  };
+});
+function fmtLeft(expIso){
+  let ms = new Date(expIso).getTime() - Date.now();
+  if (ms <= 0) return 'expired — purging…';
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60);
+  return (h > 0 ? h + 'h ' : '') + (m % 60) + 'm left';
+}
+async function loadTrash(){
+  await sweepTrash();
+  const { data, error } = await sb.rpc('admin_list_trash_files');
+  if (error) { $('trashList').innerHTML = `<div class="err">Could not load trash: ${esc(error.message)}</div>`; return; }
+  trashRows = Array.isArray(data) ? data : [];
+  if (!trashRows.length) { $('trashList').innerHTML = '<div class="empty">Trash is empty. Deleted files will appear here for 6 hours.</div>'; return; }
+  $('trashList').innerHTML = trashRows.map(r => `
+    <div class="row">
+      <div class="av">🗑️</div>
+      <div class="main">
+        <div class="nm">${esc(r.file_name)}</div>
+        <div class="sub">from ${esc(r.original_bucket)} · ${esc(r.original_path)}<br>${esc(humanBytes(r.size_bytes))} · Deleted ${esc(fmtTime(r.deleted_at))} · <span class="trash-left" data-exp="${esc(r.expires_at)}">${esc(fmtLeft(r.expires_at))}</span></div>
+        <div class="badges"><span class="bdg">${esc(r.original_bucket)}</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn sm" data-tpreview="${esc(r.id)}">Preview / Open</button>
+        <button class="btn sm" data-trestore="${esc(r.id)}">Restore</button>
+        <button class="btn sm danger-o" data-tpurge="${esc(r.id)}">Delete Forever</button>
+      </div>
+    </div>`).join('');
+  if (trashTimer) clearInterval(trashTimer);
+  trashTimer = setInterval(() => {
+    document.querySelectorAll('.trash-left').forEach(el => { el.textContent = fmtLeft(el.dataset.exp); });
+  }, 30000);
+}
+/* Purge expired entries (RPC drops the rows and returns the object paths;
+   objects are removed here through the Storage API) and sweep any orphan
+   objects left in the trash bucket by earlier row-only purges. */
+async function sweepTrash(){
+  try {
+    const { data } = await sb.rpc('admin_purge_expired_trash');
+    if (data && Array.isArray(data.files) && data.files.length) await removeFiles(data.files);
+  } catch (e) { /* purge is best-effort on load */ }
+  try {
+    const { data: rows } = await sb.rpc('admin_list_trash_files');
+    const keep = new Set((Array.isArray(rows) ? rows : []).map(r => r.trash_path));
+    const { data: objs } = await sb.storage.from('admin-trash').list('', { limit: 1000 });
+    const orphans = (objs || []).filter(o => o.id && !keep.has(o.name)).map(o => o.name);
+    if (orphans.length) await sb.storage.from('admin-trash').remove(orphans);
+  } catch (e) { /* sweep is best-effort */ }
+}
+$('trashList').addEventListener('click', async (e) => {
+  const pv = e.target.closest('[data-tpreview]');
+  if (pv) {
+    const r = trashRows.find(x => x.id === pv.dataset.tpreview); if (!r) return;
+    const { data, error } = await sb.storage.from('admin-trash').createSignedUrl(r.trash_path, 120);
+    if (error || !data) { toast('Preview failed: ' + (error ? error.message : 'no URL')); return; }
+    window.open(data.signedUrl, '_blank', 'noopener');
+    return;
+  }
+  const rs = e.target.closest('[data-trestore]');
+  if (rs) {
+    const r = trashRows.find(x => x.id === rs.dataset.trestore); if (!r) return;
+    const ok = await confirmModal({ title: 'Restore this file?', body: `<strong>${esc(r.file_name)}</strong> will be moved back to <strong>${esc(r.original_bucket)}/${esc(r.original_path)}</strong>.`, confirmLabel: 'Restore file' });
+    if (ok === null) return;
+    const { data: blob, error: dlErr } = await sb.storage.from('admin-trash').download(r.trash_path);
+    if (dlErr || !blob) { toast('Restore failed: could not read the trash copy'); return; }
+    const { error: upErr } = await sb.storage.from(r.original_bucket).upload(r.original_path, blob, { contentType: r.mime_type || blob.type || 'application/octet-stream', upsert: true });
+    if (upErr) { toast('Restore failed: ' + upErr.message); return; }
+    await sb.storage.from('admin-trash').remove([r.trash_path]);
+    const { error: rpcErr } = await sb.rpc('admin_restore_file', { p_trash_id: r.id });
+    if (rpcErr) { toast('Restored, but the trash record failed: ' + rpcErr.message); }
+    else toast('File restored');
+    loadTrash(); loadFiles(); loadStorageMeter(); loadAudit();
+    return;
+  }
+  const pg = e.target.closest('[data-tpurge]');
+  if (pg) {
+    const r = trashRows.find(x => x.id === pg.dataset.tpurge); if (!r) return;
+    const ok = await confirmModal({ title: 'Delete forever?', body: `<strong>${esc(r.file_name)}</strong> will be permanently deleted right now. This cannot be undone.`, confirmLabel: 'Delete forever', danger: true });
+    if (ok === null) return;
+    await sb.storage.from('admin-trash').remove([r.trash_path]);
+    const { error: rpcErr } = await sb.rpc('admin_purge_trash_file', { p_trash_id: r.id });
+    if (rpcErr) { toast('Purge failed: ' + rpcErr.message); return; }
+    toast('File permanently deleted');
+    loadTrash(); loadStorageMeter(); loadAudit();
+  }
+});
 
 /* ---------- reports ---------- */
 let reportFilter = 'open';

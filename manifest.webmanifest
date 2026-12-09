@@ -1,1 +1,35 @@
-{"background_color":"#edf5f2","description":"SynQ — real-time messaging with direct chats, an on-device AI companion and temporary Ghost Rooms.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"icon-512.png","type":"image/png"}],"name":"SynQ — Talk freely. Vanish softly.","orientation":"portrait","scope":".","short_name":"SynQ","start_url":".","theme_color":"#0d9488"}
+{
+  "background_color": "#edf5f2",
+  "description": "SynQ — real-time messaging with direct chats, an on-device AI companion and temporary Ghost Rooms.",
+  "display": "fullscreen",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "name": "SynQ — Talk freely. Vanish softly.",
+  "orientation": "portrait",
+  "scope": ".",
+  "short_name": "SynQ",
+  "start_url": ".",
+  "theme_color": "#0d9488",
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ]
+}
