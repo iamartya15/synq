@@ -12,8 +12,8 @@
 */
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const TEXT_MODEL = process.env.NVIDIA_TEXT_MODEL || 'meta/llama-3.3-70b-instruct';
-const VISION_MODEL = process.env.NVIDIA_VISION_MODEL || 'meta/llama-3.2-90b-vision-instruct';
+const TEXT_MODEL = process.env.NVIDIA_TEXT_MODEL || 'meta/llama-4-maverick-17b-128e-instruct';
+const VISION_MODEL = process.env.NVIDIA_VISION_MODEL || 'meta/llama-4-maverick-17b-128e-instruct';
 const MAX_TEXT_CHARS = 60000; /* ~15k tokens of document text, safely truncated */
 
 function send(res, code, obj) {
