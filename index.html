@@ -629,6 +629,7 @@ function openModal(html, opts = {}){
   if (f) setTimeout(()=> f.focus(), 40);
 }
 function closeModal(){
+  if (typeof stopZapScan === 'function') stopZapScan();
   $('#modalRoot').innerHTML = '';
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
 }
@@ -647,7 +648,8 @@ function openMenu(anchorBtn, items){
   });
   document.body.appendChild(m);
   const r = anchorBtn.getBoundingClientRect();
-  m.style.top = (r.bottom + 6) + 'px';
+  if (r.bottom + 6 + m.offsetHeight > window.innerHeight) m.style.top = Math.max(8, r.top - m.offsetHeight - 6) + 'px';
+  else m.style.top = (r.bottom + 6) + 'px';
   m.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
   setTimeout(()=> document.addEventListener('pointerdown', function h(e){
     if (!m.contains(e.target)){ closeMenu(); document.removeEventListener('pointerdown', h); }
@@ -1267,7 +1269,7 @@ async function sendAttachment(file){
   const isImage = !!file.type && file.type.startsWith('image/');
   if (!ALLOWED_FILE_EXTS.includes(ext)){ toast('That file type is not allowed — images, PDF, DOC, TXT, ZIP, audio and video only'); return; }
   if (file.size > CHAT_MEDIA_MAX){
-    if (inChat){ startP2POffer(file); return; }
+    if (inChat){ startTurboOffer([file]); return; }
     toast('Files over 25 MB can only be sent directly (P2P) inside a DM chat, not in Ghost Rooms'); return;
   }
   const ta = $('#composerInput');
@@ -1787,7 +1789,8 @@ function findListHtml(){
   return `
     <div class="list-head"><h2>Contacts</h2><div class="sub">People you know on SynQ</div></div>
     ${searchBoxHtml('peopleSearch', S.peopleSearch, 'Find by @username or phone number…')}
-    <div style="padding:0 12px 10px"><button class="btn block" data-act="import-contacts">📇 Import from Phone Contacts</button></div>
+    <div style="padding:0 12px 10px"><button class="btn block" data-act="import-contacts">📇 Import from Phone Contacts</button>
+    <button class="btn block" data-act="nearby-open" style="margin-top:8px">⚡ SynQ Zap · Nearby Turbo Share</button></div>
     <div class="list-scroll">${body}</div>`;
 }
 function personItemHtml(p, saved, isResult){
@@ -1886,7 +1889,7 @@ function composerHtml(key, placeholder){
   const draft = esc(S.drafts[key] || '');
   const attach = key !== 'ai' ? `
     <button class="attach-btn" type="button" data-act="attach" aria-label="Attach a photo or file">${I.clip}</button>
-    <input type="file" id="attachFile" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt,.zip,.mp3,.wav,.ogg,.mp4,.webm" class="hidden" aria-hidden="true" tabindex="-1">` : '';
+    <input type="file" id="attachFile" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt,.zip,.mp3,.wav,.ogg,.mp4,.webm" class="hidden" aria-hidden="true" tabindex="-1"><input type="file" id="turboFile" multiple class="hidden" aria-hidden="true" tabindex="-1">` : '';
   return `
   <form class="composer" id="composerForm" data-context="${esc(key)}">
     ${attach}
@@ -3049,7 +3052,15 @@ document.addEventListener('click', async e => {
       if (m && navigator.clipboard) navigator.clipboard.writeText(m.body).then(()=> toast('Copied'), ()=> {});
       break; }
     case 'clear-ai': S.aiMsgs = []; saveAi(); renderAll(); toast('Assistant conversation cleared'); break;
-    case 'attach': { const f = $('#attachFile'); if (f) f.click(); break; }
+    case 'attach': {
+      if (S.view === 'chats' && S.openConvId){
+        openMenu(el, [
+          { label: '📎 Photo or file (up to 25 MB)', fn: () => { const f = $('#attachFile'); if (f) f.click(); } },
+          { label: '⚡ Turbo Direct Share — any size, multiple files', fn: () => { const f = $('#turboFile'); if (f) f.click(); } },
+          { label: '⚡ SynQ Zap · Nearby Share (QR / code)', fn: () => openNearbyModal() },
+        ]);
+      } else { const f = $('#attachFile'); if (f) f.click(); }
+      break; }
     case 'msg-menu': {
       const m = S.messages.find(x => x.id === el.dataset.id);
       if (m){
@@ -3072,6 +3083,12 @@ document.addEventListener('click', async e => {
     case 'resend-confirm': doResendConfirm(); break;
     case 'convert-resend': doConvertResend(el); break;
     case 'logout': doLogout(); break;
+    case 'nearby-open': openNearbyModal(); break;
+    case 'zap-pick': { const f = $('#zapFile'); if (f) f.click(); break; }
+    case 'zap-join': zapJoin(($('#zapCode') || {}).value); break;
+    case 'zap-scan': startZapScan(); break;
+    case 'zap-cancel': { const zt = Object.values(S.p2pLive).find(x => x.mode === 'zap'); if (zt) cancelP2P(zt.tid); else { zapSessionCleanup(); toast('Zap session closed'); } break; }
+    case 'zap-close': { const zt = Object.values(S.p2pLive).find(x => x.mode === 'zap'); if (zt) cancelP2P(zt.tid); zapSessionCleanup(); closeModal(); break; }
     case 'p2p-accept': acceptP2P(el.dataset.tid); break;
     case 'p2p-decline': declineP2P(el.dataset.tid); break;
     case 'p2p-cancel': cancelP2P(el.dataset.tid); break;
@@ -3201,6 +3218,14 @@ document.addEventListener('change', async e => {
     openAvatarCrop(e.target.files && e.target.files[0]);
     e.target.value = '';
   }
+  if (e.target && e.target.id === 'turboFile'){
+    const files = [...e.target.files]; e.target.value = '';
+    if (files.length) startTurboOffer(files);
+  }
+  if (e.target && e.target.id === 'zapFile'){
+    const files = [...e.target.files]; e.target.value = '';
+    if (files.length) zapSetupSend(files);
+  }
   if (e.target && e.target.id === 'attachFile'){
     sendAttachment(e.target.files && e.target.files[0]);
     e.target.value = '';
@@ -3220,16 +3245,21 @@ document.addEventListener('submit', e => {
   }
 });
 
-/* ================= Direct P2P file transfer (WebRTC) =================
-   Files over 25 MB never touch any server: they stream browser to
-   browser over a WebRTC DataChannel. Supabase Realtime Broadcast is
-   used only for signaling (offers, SDP, ICE) on a per-user channel
-   named synq-p2p-<userId>: you listen on your own channel, and you
-   send by joining the peer's channel. */
-const P2P_CHUNK = 64 * 1024;
+/* ================= Turbo P2P engine + SynQ Zap (Nearby) =================
+   Files of ANY size move browser-to-browser over WebRTC — nothing is
+   uploaded. The Turbo engine uses 4 parallel DataChannels with 128 KB
+   chunks and bufferedAmount flow control. Signaling rides Supabase
+   Realtime Broadcast: per-user channels (synq-p2p-<userId>) for DM
+   transfers, and a room channel (synq-zap-<6-digit code>) for Nearby
+   Zap shares between any two devices that know the code. */
+const P2P_CHUNK = 128 * 1024;         /* payload bytes per chunk (plus an 8-byte header) */
+const P2P_CHANNELS = 4;
+const P2P_BUFFER_CAP = 8 * 1024 * 1024;
+const p2pSleep = ms => new Promise(r => setTimeout(r, ms));
 S.p2pSendCh = {};       // userId -> channel used to send to that user
 S.p2pOffers = {};       // tid -> incoming offer waiting for accept/decline
 S.p2pLive = {};         // tid -> active transfer state
+S.zap = null;           // Nearby Zap session state (sender waiting / scanning)
 function p2pSend(toUserId, event, payload){
   return new Promise(resolve => {
     let ch = S.p2pSendCh[toUserId];
@@ -3255,9 +3285,15 @@ function subscribeP2PInbox(){
   ch.subscribe();
   S.channels.push(ch);
 }
+/* ---------- transfer cards (DM) ---------- */
+function offerFiles(o){
+  if (o.files && o.files.length) return o.files;
+  return [{ name: o.name || 'file', size: o.size || 0, mime: o.mime || '' }];
+}
+function offerTotal(o){ return offerFiles(o).reduce((a, f) => a + (f.size || 0), 0); }
 function p2pCardHtml(tid, title, sub, actionsHtml){
   return `<div class="p2p-card" id="p2p-${tid}">
-    <div><strong>${esc(title)}</strong></div>
+    <div><strong>${esc(title)}</strong> <span class="net-badge small"></span></div>
     <div class="muted p2p-sub">${esc(sub)}</div>
     <div class="track" style="display:none"><div class="fill"></div></div>
     <div class="p2p-status small muted" style="margin-top:6px"></div>
@@ -3269,19 +3305,20 @@ function mountP2PCards(){
   for (const tid of Object.keys(S.p2pOffers)){
     const o = S.p2pOffers[tid];
     if (o.convId === S.openConvId && !document.getElementById('p2p-' + tid)){
+      const fs = offerFiles(o);
       wrap.insertAdjacentHTML('beforeend', p2pCardHtml(tid,
-        o.fromName + ' wants to send you a file directly',
-        o.name + ' · ' + humanSize(o.size) + ' · sent device-to-device, nothing is uploaded',
+        o.fromName + ' wants to Zap you ' + (fs.length > 1 ? fs.length + ' files' : 'a file'),
+        fs.map(f => f.name).join(', ').slice(0, 140) + ' · ' + humanSize(offerTotal(o)) + ' total · ⚡ Turbo direct, nothing is uploaded',
         `<div class="row"><button class="btn primary sm" data-act="p2p-accept" data-tid="${tid}">Accept</button><button class="btn sm" data-act="p2p-decline" data-tid="${tid}">Decline</button></div>`));
       scrollMsgsToBottom();
     }
   }
   for (const tid of Object.keys(S.p2pLive)){
     const t = S.p2pLive[tid];
-    if (t.convId === S.openConvId && !document.getElementById('p2p-' + tid)){
+    if (t.mode === 'dm' && t.convId === S.openConvId && !document.getElementById('p2p-' + tid)){
       wrap.insertAdjacentHTML('beforeend', p2pCardHtml(tid, t.title, t.sub,
         `<div class="row"><button class="btn sm" data-act="p2p-cancel" data-tid="${tid}">Cancel</button></div>`));
-      p2pProgress(tid, t.sent || t.received || 0, t.size);
+      turboUi(t);
     }
   }
 }
@@ -3289,7 +3326,6 @@ function p2pProgress(tid, bytes, total){
   const card = document.getElementById('p2p-' + tid); if (!card) return;
   const track = card.querySelector('.track'); if (track) track.style.display = 'block';
   const fill = card.querySelector('.fill'); if (fill) fill.style.width = (total ? Math.min(100, (bytes / total) * 100) : 0) + '%';
-  const st = card.querySelector('.p2p-status'); if (st) st.textContent = humanSize(bytes) + ' of ' + humanSize(total);
 }
 function p2pStatus(tid, text){
   const card = document.getElementById('p2p-' + tid);
@@ -3299,31 +3335,120 @@ function p2pFinishCard(tid, text){
   const card = document.getElementById('p2p-' + tid);
   if (card){ const row = card.querySelector('.row'); if (row) row.remove(); p2pStatus(tid, text); }
 }
-function newPC(tid){
+/* ---------- shared transfer UI (DM card or Zap modal) ---------- */
+function fmtEta(sec){
+  if (!isFinite(sec) || sec == null) return '';
+  if (sec < 60) return ' · ~' + Math.max(1, Math.round(sec)) + 's left';
+  return ' · ~' + Math.floor(sec / 60) + 'm ' + String(Math.round(sec % 60)).padStart(2, '0') + 's left';
+}
+function turboUi(t){
+  const done = t.role === 'sender' ? t.sentBytes : t.recvBytes;
+  const total = t.totalSize || 0;
+  const cur = t.files[Math.min(t.curFile || 0, t.files.length - 1)];
+  let line = humanSize(done) + ' of ' + humanSize(total);
+  if (t.speed > 0) line += ' · ' + (t.speed / 1048576).toFixed(1) + ' MB/s' + fmtEta(t.speed > 0 ? (total - done) / t.speed : null);
+  if (cur && !t.done) line += ' · ' + cur.name;
+  if (t.mode === 'zap'){
+    const st = document.getElementById('zapStatus'); if (st) st.textContent = line;
+    const fill = document.getElementById('zapFill'); if (fill) fill.style.width = (total ? Math.min(100, (done / total) * 100) : 0) + '%';
+    const track = document.getElementById('zapTrack'); if (track) track.style.display = 'block';
+    const bd = document.getElementById('zapBadge'); if (bd && t.badge) bd.textContent = t.badge;
+  } else {
+    p2pProgress(t.tid, done, total);
+    p2pStatus(t.tid, line);
+    const card = document.getElementById('p2p-' + t.tid);
+    if (card){ const bd = card.querySelector('.net-badge'); if (bd && t.badge) bd.textContent = '· ' + t.badge; }
+  }
+}
+function turboFinishUi(t, text){
+  if (t.mode === 'zap'){
+    const st = document.getElementById('zapStatus'); if (st) st.textContent = text;
+  } else p2pFinishCard(t.tid, text);
+}
+function startTurboTicker(t){
+  let lastBytes = t.role === 'sender' ? t.sentBytes : t.recvBytes;
+  let lastAt = Date.now();
+  t.ticker = setInterval(() => {
+    const now = Date.now();
+    const cur = t.role === 'sender' ? t.sentBytes : t.recvBytes;
+    const inst = (cur - lastBytes) / Math.max(0.001, (now - lastAt) / 1000);
+    t.speed = t.speed ? (t.speed * 0.5 + inst * 0.5) : inst;
+    lastBytes = cur; lastAt = now;
+    turboUi(t);
+  }, 500);
+  t.statsTimer = setInterval(async () => {
+    if (!t.pc || t.pc.connectionState !== 'connected') return;
+    try {
+      const stats = await t.pc.getStats();
+      let pair = null, local = null;
+      stats.forEach(s => { if (s.type === 'candidate-pair' && (s.state === 'succeeded' || s.nominated)) pair = s; });
+      if (pair) stats.forEach(s => { if (s.id === pair.localCandidateId) local = s; });
+      if (local){
+        const b = local.candidateType === 'host' ? '⚡ Local Wi-Fi (Zero Data)' : '🌐 Direct Internet P2P';
+        if (b !== t.badge){ t.badge = b; turboUi(t); }
+      }
+    } catch (e) {}
+  }, 2000);
+}
+/* ---------- wake lock ---------- */
+async function zapWakeLock(){
+  try {
+    if (navigator.wakeLock && !S._wakeLock){
+      S._wakeLock = await navigator.wakeLock.request('screen');
+      S._wakeLock.addEventListener('release', () => { S._wakeLock = null; });
+    }
+  } catch (e) { /* not critical — transfer continues without it */ }
+}
+function zapWakeUnlock(){
+  if (Object.keys(S.p2pLive).length) return;
+  try { if (S._wakeLock){ S._wakeLock.release(); S._wakeLock = null; } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && Object.keys(S.p2pLive || {}).length) zapWakeLock();
+});
+/* ---------- peer connection ---------- */
+function newPC(t){
   const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-  pc.onicecandidate = e => {
-    const t = S.p2pLive[tid];
-    if (e.candidate && t) p2pSend(t.peer, 'signal', { tid, to: t.peer, kind: 'ice', data: e.candidate.toJSON() });
-  };
+  pc.onicecandidate = e => { if (e.candidate) t.sendSignal({ tid: t.tid, kind: 'ice', data: e.candidate.toJSON() }); };
   return pc;
 }
-async function startP2POffer(file){
+function wireReceiverChannels(t){
+  t.pc.ondatachannel = e => {
+    const dc = e.channel;
+    dc.binaryType = 'arraybuffer';
+    t.dcs.push(dc);
+    dc.onmessage = ev => onTurboData(t, ev.data);
+    dc.onclose = () => { if (!t.done && !t.failed) turboFinishUi(t, 'Connection closed.'); };
+  };
+}
+/* ---------- DM: offer / accept ---------- */
+function startP2POffer(file){ return startTurboOffer([file]); }
+async function startTurboOffer(files){
   const conv = S.convs.find(c => c.id === S.openConvId);
   const peer = conv ? convPeerProfile(conv) : null;
-  if (!conv || !peer){ toast('Open a DM chat to send a file directly'); return; }
+  if (!conv || !peer){ toast('Open a DM chat to share directly'); return; }
+  files = files.filter(f => f && f.size >= 0);
+  if (!files.length) return;
   const tid = crypto.randomUUID();
-  S.p2pLive[tid] = { tid, role: 'sender', peer: peer.id, convId: conv.id, file, size: file.size, sent: 0,
-    title: 'Sending directly to ' + peer.display_name, sub: file.name + ' · ' + humanSize(file.size) + ' · waiting for them to accept…' };
+  const total = files.reduce((a, f) => a + f.size, 0);
+  const t = { tid, mode: 'dm', role: 'sender', peer: peer.id, convId: conv.id,
+    files: files.map(f => ({ file: f, name: f.name, size: f.size, mime: f.type || '', chunks: Math.ceil(f.size / P2P_CHUNK) })),
+    totalSize: total, sentBytes: 0, recvBytes: 0, curFile: 0, dcs: [], speed: 0, badge: '',
+    title: '⚡ Turbo sending to ' + peer.display_name,
+    sub: files.length + (files.length > 1 ? ' files' : ' file') + ' · ' + humanSize(total) + ' · waiting for them to accept…' };
+  t.sendSignal = p => p2pSend(t.peer, 'signal', { ...p, to: t.peer });
+  S.p2pLive[tid] = t;
   mountP2PCards();
   const sent = await p2pSend(peer.id, 'offer', { tid, from: me(), fromName: (S.profile && S.profile.display_name) || 'Someone',
-    convId: conv.id, name: file.name.slice(0, 120), size: file.size, mime: file.type || '' });
-  if (!sent){ p2pFinishCard(tid, 'Could not reach them.'); delete S.p2pLive[tid]; toast('Direct P2P transfer needs both users online'); return; }
-  S.p2pLive[tid].timer = setTimeout(() => {
+    convId: conv.id, turbo: true, total,
+    files: t.files.map(f => ({ name: f.name.slice(0, 120), size: f.size, mime: f.mime })) });
+  if (!sent){ turboFinishUi(t, 'Could not reach them.'); delete S.p2pLive[tid]; toast('Turbo Share needs both users online'); return; }
+  t.timer = setTimeout(() => {
     if (S.p2pLive[tid] && !S.p2pLive[tid].pc){
       p2pSend(peer.id, 'cancel', { tid, to: peer.id });
-      p2pFinishCard(tid, 'Not accepted in time.');
+      turboFinishUi(t, 'Not accepted in time.');
       delete S.p2pLive[tid];
-      toast('Direct P2P transfer needs both users online — ' + peer.display_name + ' did not accept within 30 seconds');
+      toast(peer.display_name + ' did not accept within 30 seconds');
     }
   }, 30000);
 }
@@ -3331,27 +3456,36 @@ function onP2POffer(p){
   if (!p || p.from === me()) return;
   S.p2pOffers[p.tid] = p;
   if (p.convId === S.openConvId && S.view === 'chats') mountP2PCards();
-  else toast(p.fromName + ' wants to send you ' + p.name + ' (' + humanSize(p.size) + ') directly — open the chat to accept');
+  else { const fs = offerFiles(p); toast(p.fromName + ' wants to Zap you ' + (fs.length > 1 ? fs.length + ' files' : fs[0].name) + ' (' + humanSize(offerTotal(p)) + ') — open the chat to accept'); }
   setTimeout(() => { if (S.p2pOffers[p.tid]){ delete S.p2pOffers[p.tid]; p2pFinishCard(p.tid, 'Offer expired.'); } }, 35000);
 }
 async function acceptP2P(tid){
   const o = S.p2pOffers[tid]; if (!o) return;
   delete S.p2pOffers[tid];
   const card = document.getElementById('p2p-' + tid); if (card) card.remove();
-  S.p2pLive[tid] = { tid, role: 'receiver', peer: o.from, convId: o.convId, size: o.size, name: o.name, mime: o.mime, received: 0, parts: [],
-    title: 'Receiving directly from ' + o.fromName, sub: o.name + ' · ' + humanSize(o.size) };
+  const fs = offerFiles(o);
+  const t = { tid, mode: 'dm', role: 'receiver', peer: o.from, convId: o.convId,
+    files: fs.map(f => ({ name: f.name, size: f.size, mime: f.mime || '', chunks: Math.ceil((f.size || 0) / P2P_CHUNK), got: 0, parts: [], pending: {}, nextWrite: 0, writer: null, handle: null, complete: false })),
+    totalSize: offerTotal(o), sentBytes: 0, recvBytes: 0, curFile: 0, dcs: [], speed: 0, badge: '',
+    title: '⚡ Turbo receiving from ' + o.fromName, sub: fs.map(f => f.name).join(', ').slice(0, 140) + ' · ' + humanSize(offerTotal(o)) };
+  t.sendSignal = p => p2pSend(t.peer, 'signal', { ...p, to: t.peer });
+  S.p2pLive[tid] = t;
   mountP2PCards();
-  const pc = newPC(tid);
-  S.p2pLive[tid].pc = pc;
-  pc.ondatachannel = e => {
-    const dc = e.channel;
-    S.p2pLive[tid].dc = dc;
-    dc.binaryType = 'arraybuffer';
-    dc.onmessage = ev => onP2PData(tid, ev.data);
-    dc.onclose = () => { const t = S.p2pLive[tid]; if (t && !t.done) p2pFinishCard(tid, 'Connection closed.'); };
-  };
+  /* Save-to-disk pickers must be opened inside this click gesture. */
+  if (window.showSaveFilePicker){
+    for (const f of t.files){
+      try { f.handle = await window.showSaveFilePicker({ suggestedName: f.name.replace(/[\\/:*?"<>|]/g, '_') }); }
+      catch (e) { f.handle = null; }
+      if (f.handle){ try { f.writer = await f.handle.createWritable(); } catch (e) { f.writer = null; } }
+    }
+  }
+  const pc = newPC(t);
+  t.pc = pc;
+  wireReceiverChannels(t);
   await p2pSend(o.from, 'accept', { tid, to: o.from });
   p2pStatus(tid, 'Connecting…');
+  zapWakeLock();
+  startTurboTicker(t);
 }
 function declineP2P(tid){
   const o = S.p2pOffers[tid]; if (!o) return;
@@ -3363,31 +3497,50 @@ async function onP2PAccept(p){
   const t = S.p2pLive[p.tid];
   if (!t || t.role !== 'sender') return;
   clearTimeout(t.timer);
-  p2pStatus(p.tid, 'Connecting…');
-  const pc = newPC(p.tid);
+  turboUi(t);
+  const pc = newPC(t);
   t.pc = pc;
-  const dc = pc.createDataChannel('file');
-  dc.binaryType = 'arraybuffer';
-  dc.bufferedAmountLowThreshold = 512 * 1024;
-  t.dc = dc;
-  dc.onopen = () => pumpP2PFile(p.tid);
-  dc.onclose = () => { if (!t.done) p2pFinishCard(p.tid, 'Connection closed.'); };
+  let opened = 0;
+  for (let i = 0; i < P2P_CHANNELS; i++){
+    const dc = pc.createDataChannel('turbo' + i);
+    dc.binaryType = 'arraybuffer';
+    dc.bufferedAmountLowThreshold = 1024 * 1024;
+    t.dcs.push(dc);
+    dc.onopen = () => { opened++; if (opened === P2P_CHANNELS) pumpTurbo(t); };
+    dc.onclose = () => { if (!t.done && !t.failed) turboFinishUi(t, 'Connection closed.'); };
+  }
+  zapWakeLock();
+  startTurboTicker(t);
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  await p2pSend(t.peer, 'signal', { tid: p.tid, to: t.peer, kind: 'sdp', data: pc.localDescription.toJSON() });
+  await t.sendSignal({ tid: t.tid, kind: 'sdp', data: pc.localDescription.toJSON(), files: t.files.map(f => ({ name: f.name, size: f.size, mime: f.mime })) });
 }
 function onP2PDecline(p){
   const t = S.p2pLive[p.tid]; if (!t) return;
   clearTimeout(t.timer);
-  p2pFinishCard(p.tid, 'Declined by the other side.');
+  turboFinishUi(t, 'Declined by the other side.');
   cleanupP2PTransfer(p.tid);
 }
 function onP2PCancel(p){
   if (S.p2pOffers[p.tid]){ delete S.p2pOffers[p.tid]; p2pFinishCard(p.tid, 'Cancelled by the sender.'); }
-  if (S.p2pLive[p.tid]){ p2pFinishCard(p.tid, 'Cancelled.'); cleanupP2PTransfer(p.tid); }
+  if (S.p2pLive[p.tid]){ turboFinishUi(S.p2pLive[p.tid], 'Cancelled.'); cleanupP2PTransfer(p.tid); }
 }
 async function onP2PSignal(p){
-  const t = S.p2pLive[p.tid]; if (!t || !t.pc) return;
+  const t = S.p2pLive[p.tid]; if (!t) return;
+  if (!t.pc){
+    /* Zap receiver: the first signal creates our peer connection. */
+    if (t.role === 'receiver' && p.kind === 'sdp'){
+      if (p.files && p.files.length && !t.files.length){
+        t.files = p.files.map(f => ({ name: f.name, size: f.size, mime: f.mime || '', chunks: Math.ceil((f.size || 0) / P2P_CHUNK), got: 0, parts: [], pending: {}, nextWrite: 0, writer: null, handle: null, complete: false }));
+        t.totalSize = t.files.reduce((a, f) => a + f.size, 0);
+      }
+      const pc = newPC(t);
+      t.pc = pc;
+      wireReceiverChannels(t);
+      startTurboTicker(t);
+      zapWakeLock();
+    } else return;
+  }
   try {
     if (p.kind === 'sdp'){
       const desc = new RTCSessionDescription(p.data);
@@ -3395,70 +3548,144 @@ async function onP2PSignal(p){
       if (desc.type === 'offer'){
         const ans = await t.pc.createAnswer();
         await t.pc.setLocalDescription(ans);
-        await p2pSend(t.peer, 'signal', { tid: p.tid, to: t.peer, kind: 'sdp', data: t.pc.localDescription.toJSON() });
+        await t.sendSignal({ tid: p.tid, kind: 'sdp', data: t.pc.localDescription.toJSON() });
       }
     } else if (p.kind === 'ice'){
       await t.pc.addIceCandidate(new RTCIceCandidate(p.data));
     }
-  } catch (e){ console.error('p2p signal', e); }
+  } catch (e){ console.error('turbo signal', e); }
 }
-async function pumpP2PFile(tid){
-  const t = S.p2pLive[tid]; if (!t) return;
-  const dc = t.dc, file = t.file;
+/* ---------- sender pump: 4 channels, striped chunks ---------- */
+async function pumpTurbo(t){
+  const dcs = t.dcs;
   try {
-    dc.send(JSON.stringify({ meta: true, name: file.name, size: file.size, mime: file.type || '' }));
-    let offset = 0;
-    while (offset < file.size){
-      if (dc.readyState !== 'open') throw new Error('closed');
-      if (dc.bufferedAmount > 1024 * 1024){ await new Promise(r => { dc.onbufferedamountlow = r; setTimeout(r, 250); }); continue; }
-      const buf = await file.slice(offset, offset + P2P_CHUNK).arrayBuffer();
-      dc.send(buf);
-      offset += buf.byteLength;
-      t.sent = offset;
-      p2pProgress(tid, offset, file.size);
+    dcs[0].send(JSON.stringify({ type: 'meta', files: t.files.map(f => ({ name: f.name, size: f.size, mime: f.mime, chunks: f.chunks })) }));
+    let stripe = 0;
+    for (let fi = 0; fi < t.files.length; fi++){
+      const f = t.files[fi];
+      t.curFile = fi;
+      for (let ci = 0; ci < f.chunks; ci++){
+        if (t.failed) throw new Error('cancelled');
+        let buffered = 0;
+        for (const dc of dcs) buffered += dc.bufferedAmount;
+        while (buffered > P2P_BUFFER_CAP){
+          await p2pSleep(30);
+          if (t.failed) throw new Error('cancelled');
+          buffered = 0;
+          for (const dc of dcs){ if (dc.readyState !== 'open') throw new Error('closed'); buffered += dc.bufferedAmount; }
+        }
+        const slice = await f.file.slice(ci * P2P_CHUNK, Math.min(f.size, (ci + 1) * P2P_CHUNK)).arrayBuffer();
+        const msg = new ArrayBuffer(8 + slice.byteLength);
+        const dv = new DataView(msg);
+        dv.setUint32(0, ci);
+        dv.setUint16(4, fi);
+        dv.setUint16(6, ci === f.chunks - 1 ? 1 : 0);
+        new Uint8Array(msg, 8).set(new Uint8Array(slice));
+        const dc = dcs[stripe % dcs.length]; stripe++;
+        if (dc.readyState !== 'open') throw new Error('closed');
+        dc.send(msg);
+        t.sentBytes += slice.byteLength;
+      }
     }
-    dc.send('EOF');
+    /* wait for the channels to drain, then say we are done */
+    let buffered = 1;
+    while (buffered > 0){
+      buffered = 0;
+      for (const dc of dcs) buffered += dc.bufferedAmount;
+      if (buffered > 0) await p2pSleep(60);
+      if (t.failed) throw new Error('cancelled');
+    }
+    dcs[0].send(JSON.stringify({ type: 'done' }));
     t.done = true;
-    p2pProgress(tid, file.size, file.size);
-    p2pFinishCard(tid, 'Sent ✓ — the file went straight to their device, nothing was uploaded.');
-    setTimeout(() => cleanupP2PTransfer(tid, true), 1500);
+    turboUi(t);
+    turboFinishUi(t, 'Sent ✓ — files went straight to their device, nothing was uploaded.');
+    setTimeout(() => cleanupP2PTransfer(t.tid, true), 1500);
   } catch (e){
-    p2pFinishCard(tid, 'Transfer interrupted.');
-    cleanupP2PTransfer(tid);
+    if (!t.done){ t.failed = true; turboFinishUi(t, 'Transfer interrupted.'); }
+    cleanupP2PTransfer(t.tid);
   }
 }
-function onP2PData(tid, data){
-  const t = S.p2pLive[tid]; if (!t) return;
+/* ---------- receiver ---------- */
+async function onTurboData(t, data){
   if (typeof data === 'string'){
-    if (data === 'EOF'){
+    let m = null;
+    try { m = JSON.parse(data); } catch (e) {}
+    if (m && m.type === 'meta'){
+      m.files.forEach((mf, i) => {
+        const f = t.files[i]; if (!f) return;
+        f.name = mf.name; f.size = mf.size; f.mime = mf.mime || f.mime; f.chunks = mf.chunks;
+        if (f.chunks === 0 && !f.complete) finalizeTurboFile(t, f);
+      });
+      t.totalSize = t.files.reduce((a, f) => a + (f.size || 0), 0);
+      return;
+    }
+    if (m && m.type === 'done'){
       t.done = true;
-      const blob = new Blob(t.parts, { type: t.mime || 'application/octet-stream' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = (t.name || 'file').replace(/[\\/:*?"<>|]/g, '_');
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      p2pProgress(tid, t.size, t.size);
-      p2pFinishCard(tid, 'Received ✓ — saved to your downloads.');
-      setTimeout(() => cleanupP2PTransfer(tid, true), 1500);
+      turboUi(t);
+      turboFinishUi(t, 'Received ✓ — check your downloads.');
+      setTimeout(() => cleanupP2PTransfer(t.tid, true), 1500);
     }
     return;
   }
-  t.parts.push(data);
-  t.received += data.byteLength;
-  p2pProgress(tid, t.received, t.size);
+  const dv = new DataView(data);
+  const ci = dv.getUint32(0), fi = dv.getUint16(4);
+  const f = t.files[fi];
+  if (!f || f.complete) return;
+  const payload = data.slice(8);
+  t.recvBytes += payload.byteLength;
+  f.got++;
+  if (f.writer){
+    f.pending[ci] = payload;
+    while (f.pending[f.nextWrite]){
+      const buf = f.pending[f.nextWrite]; delete f.pending[f.nextWrite];
+      try { await f.writer.write(buf); } catch (e) { f.writer = null; f.parts = f.parts || []; f.parts[f.nextWrite] = buf; }
+      f.nextWrite++;
+    }
+  } else {
+    f.parts[ci] = payload;
+  }
+  if (fi !== t.curFile && f.got < f.chunks) t.curFile = fi;
+  if (f.chunks && f.got >= f.chunks) finalizeTurboFile(t, f);
+  turboUi(t);
 }
+async function finalizeTurboFile(t, f){
+  if (f.complete) return;
+  f.complete = true;
+  if (f.writer){
+    try { await f.writer.close(); } catch (e) {}
+    f.writer = null;
+    return;
+  }
+  const blob = new Blob(f.parts, { type: f.mime || 'application/octet-stream' });
+  f.parts = [];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (f.name || 'file').replace(/[\\/:*?"<>|]/g, '_');
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+/* ---------- cleanup / cancel ---------- */
 function cleanupP2PTransfer(tid, keepCard){
   const t = S.p2pLive[tid]; if (!t) return;
   clearTimeout(t.timer);
-  try { if (t.dc) t.dc.close(); } catch(e) {}
+  if (t.ticker) clearInterval(t.ticker);
+  if (t.statsTimer) clearInterval(t.statsTimer);
+  for (const dc of (t.dcs || [])){ try { dc.close(); } catch(e) {} }
   try { if (t.pc) t.pc.close(); } catch(e) {}
   delete S.p2pLive[tid];
-  if (!keepCard){ const c = document.getElementById('p2p-' + tid); if (c) c.remove(); }
+  zapWakeUnlock();
+  if (!keepCard && t.mode === 'dm'){ const c = document.getElementById('p2p-' + tid); if (c) c.remove(); }
 }
 function cancelP2P(tid){
   const t = S.p2pLive[tid];
-  if (t){ p2pSend(t.peer, 'cancel', { tid, to: t.peer }); p2pFinishCard(tid, 'Cancelled.'); cleanupP2PTransfer(tid, true); }
+  if (t){
+    t.failed = true;
+    if (t.mode === 'zap' && S.zap && S.zap.ch) S.zap.ch.send({ type: 'broadcast', event: 'cancel', payload: { tid } }).catch(() => {});
+    else if (t.peer) p2pSend(t.peer, 'cancel', { tid, to: t.peer });
+    turboFinishUi(t, 'Cancelled.');
+    cleanupP2PTransfer(tid, true);
+    if (t.mode === 'zap') zapSessionCleanup();
+  }
   if (S.p2pOffers[tid]) declineP2P(tid);
 }
 function cleanupP2P(){
@@ -3466,6 +3693,198 @@ function cleanupP2P(){
   S.p2pOffers = {};
   for (const uid of Object.keys(S.p2pSendCh || {})){ try { sb.removeChannel(S.p2pSendCh[uid]); } catch(e) {} }
   S.p2pSendCh = {};
+  zapSessionCleanup();
+  zapWakeUnlock();
+}
+/* ================= SynQ Zap — Nearby Turbo Share (QR / code) ================= */
+const _loadedScripts = {};
+function loadScriptOnce(src){
+  return new Promise((resolve, reject) => {
+    if (_loadedScripts[src]) return resolve();
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => { _loadedScripts[src] = 1; resolve(); };
+    s.onerror = () => reject(new Error('load failed'));
+    document.head.appendChild(s);
+  });
+}
+function openNearbyModal(){
+  stopZapScan();
+  openModal(`
+    <h3>⚡ SynQ Zap — Nearby Turbo Share</h3>
+    <p class="small muted" style="line-height:1.55;margin:6px 0 12px">For SHAREit speed with zero mobile data, connect both phones to the same Wi-Fi or one phone's Hotspot.</p>
+    <div class="ssec">Send files</div>
+    <input type="file" id="zapFile" multiple class="hidden">
+    <button class="btn primary block" data-act="zap-pick">Choose files to send</button>
+    <div id="zapSendBox" style="margin-top:10px"></div>
+    <div class="g-divider">or receive</div>
+    <div class="ssec">Receive files</div>
+    <div class="field"><label for="zapCode">Enter the 6-digit code shown on the other phone</label>
+      <input id="zapCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="e.g. 482913" style="letter-spacing:4px;font-size:18px;text-align:center"></div>
+    <button class="btn primary block" data-act="zap-join">Connect & Receive</button>
+    <button class="btn block" data-act="zap-scan" style="margin-top:8px">📷 Scan QR instead</button>
+    <div id="zapScanWrap" class="hidden" style="margin-top:10px">
+      <video id="zapVideo" playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
+      <p class="small muted" id="zapScanStatus" style="margin-top:6px">Point the camera at the QR code…</p>
+    </div>
+    <div id="zapTrack" class="p2p-card" style="display:none;margin:12px 0 0;padding:10px 12px">
+      <div><strong>⚡ Zap transfer</strong> <span class="small" id="zapBadge"></span></div>
+      <div class="track" style="display:block"><div class="fill" id="zapFill"></div></div>
+      <div class="small muted" id="zapStatus" style="margin-top:6px"></div>
+      <div class="row" style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" data-act="zap-cancel">Cancel transfer</button></div>
+    </div>
+    <button class="btn block" data-act="zap-close" style="margin-top:14px">Close</button>
+  `, { sticky: false });
+}
+async function zapSetupSend(files){
+  zapSessionCleanup();
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const total = files.reduce((a, f) => a + f.size, 0);
+  const z = S.zap = { code, files, role: 'sender', ch: null, tid: null };
+  const box = document.getElementById('zapSendBox');
+  if (!box) return;
+  box.innerHTML = `
+    <div style="text-align:center;padding:8px 0">
+      <div class="small muted">Tell the other phone this code, or let them scan:</div>
+      <div style="font-size:34px;font-weight:800;letter-spacing:8px;margin:6px 0">${code}</div>
+      <div id="zapQr" style="display:flex;justify-content:center;margin:8px 0"></div>
+      <div class="small">${esc(files.map(f => f.name).join(', ').slice(0, 120))}</div>
+      <div class="small muted">${files.length} file${files.length > 1 ? 's' : ''} · ${humanSize(total)} · <span id="zapWait">Waiting for the receiver to connect…</span></div>
+    </div>`;
+  try {
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js');
+    const qrEl = document.getElementById('zapQr');
+    if (qrEl && window.QRCode) new QRCode(qrEl, { text: 'SYNQZAP:' + code, width: 176, height: 176, correctLevel: QRCode.CorrectLevel.M });
+  } catch (e) { /* code alone still works */ }
+  const ch = sb.channel('synq-zap-' + code, { config: { broadcast: { self: false } } });
+  z.ch = ch;
+  ch.on('broadcast', { event: 'join' }, ({ payload }) => zapSenderOnJoin(payload));
+  ch.on('broadcast', { event: 'signal' }, ({ payload }) => onP2PSignal(payload));
+  ch.on('broadcast', { event: 'cancel' }, ({ payload }) => onP2PCancel(payload));
+  ch.subscribe();
+}
+async function zapSenderOnJoin(p){
+  const z = S.zap;
+  if (!z || z.role !== 'sender' || z.tid) return;
+  const tid = crypto.randomUUID();
+  z.tid = tid;
+  const w = document.getElementById('zapWait'); if (w) w.textContent = 'Receiver connected — starting ⚡ Turbo…';
+  const files = z.files;
+  const t = { tid, mode: 'zap', role: 'sender', peer: null,
+    files: files.map(f => ({ file: f, name: f.name, size: f.size, mime: f.type || '', chunks: Math.ceil(f.size / P2P_CHUNK) })),
+    totalSize: files.reduce((a, f) => a + f.size, 0), sentBytes: 0, recvBytes: 0, curFile: 0, dcs: [], speed: 0, badge: '',
+    title: '⚡ Zap sending', sub: '' };
+  t.sendSignal = pl => z.ch.send({ type: 'broadcast', event: 'signal', payload: pl }).catch(() => {});
+  S.p2pLive[tid] = t;
+  const pc = newPC(t);
+  t.pc = pc;
+  let opened = 0;
+  for (let i = 0; i < P2P_CHANNELS; i++){
+    const dc = pc.createDataChannel('turbo' + i);
+    dc.binaryType = 'arraybuffer';
+    dc.bufferedAmountLowThreshold = 1024 * 1024;
+    t.dcs.push(dc);
+    dc.onopen = () => { opened++; if (opened === P2P_CHANNELS) pumpTurbo(t); };
+    dc.onclose = () => { if (!t.done && !t.failed) turboFinishUi(t, 'Connection closed.'); };
+  }
+  zapWakeLock();
+  startTurboTicker(t);
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await t.sendSignal({ tid, kind: 'sdp', data: pc.localDescription.toJSON(), files: t.files.map(f => ({ name: f.name, size: f.size, mime: f.mime })) });
+}
+async function zapJoin(code){
+  code = String(code || '').replace(/\D/g, '');
+  if (code.length !== 6){ toast('Enter the 6-digit code'); return; }
+  zapSessionCleanup();
+  const z = S.zap = { code, role: 'receiver', ch: null, tid: null };
+  const ch = sb.channel('synq-zap-' + code, { config: { broadcast: { self: false } } });
+  z.ch = ch;
+  ch.on('broadcast', { event: 'signal' }, ({ payload }) => {
+    if (!S.p2pLive[payload.tid]){
+      const t = { tid: payload.tid, mode: 'zap', role: 'receiver', peer: null, files: [], totalSize: 0,
+        sentBytes: 0, recvBytes: 0, curFile: 0, dcs: [], speed: 0, badge: '', title: '⚡ Zap receiving', sub: '' };
+      t.sendSignal = pl => z.ch.send({ type: 'broadcast', event: 'signal', payload: pl }).catch(() => {});
+      S.p2pLive[payload.tid] = t;
+      z.tid = payload.tid;
+      const st = document.getElementById('zapStatus'); if (st) st.textContent = 'Connecting…';
+      const track = document.getElementById('zapTrack'); if (track) track.style.display = 'block';
+    }
+    onP2PSignal(payload);
+  });
+  ch.on('broadcast', { event: 'cancel' }, ({ payload }) => onP2PCancel(payload));
+  await new Promise(res => { ch.subscribe(status => { if (status === 'SUBSCRIBED') res(); }); setTimeout(res, 5000); });
+  await ch.send({ type: 'broadcast', event: 'join', payload: { name: (S.profile && S.profile.display_name) || 'Someone' } });
+  const track = document.getElementById('zapTrack'); if (track) track.style.display = 'block';
+  const st = document.getElementById('zapStatus'); if (st) st.textContent = 'Waiting for the sender… make sure they still have the Zap screen open.';
+  toast('Connecting to Zap ' + code + '…');
+}
+function zapSessionCleanup(){
+  stopZapScan();
+  if (S.zap && S.zap.ch){ try { sb.removeChannel(S.zap.ch); } catch (e) {} }
+  S.zap = null;
+}
+/* ---------- QR scanning (BarcodeDetector, jsQR fallback) ---------- */
+async function startZapScan(){
+  const wrap = document.getElementById('zapScanWrap');
+  const video = document.getElementById('zapVideo');
+  const status = document.getElementById('zapScanStatus');
+  if (!wrap || !video) return;
+  wrap.classList.remove('hidden');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    if (status) status.textContent = 'Camera is not available in this browser — type the 6-digit code instead.';
+    return;
+  }
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  } catch (e) {
+    if (status) status.textContent = 'Camera permission was not given — no problem, type the 6-digit code above instead.';
+    return;
+  }
+  S._zapStream = stream;
+  video.srcObject = stream;
+  try { await video.play(); } catch (e) {}
+  const onCode = raw => {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length < 6) return;
+    const code = digits.slice(-6);
+    stopZapScan();
+    const inp = document.getElementById('zapCode'); if (inp) inp.value = code;
+    if (status) status.textContent = 'QR read ✓ — connecting…';
+    zapJoin(code);
+  };
+  if ('BarcodeDetector' in window){
+    let detector = null;
+    try { detector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) {}
+    if (detector){
+      S._zapScanTimer = setInterval(async () => {
+        if (!S._zapStream) return;
+        try { const codes = await detector.detect(video); if (codes && codes.length) onCode(codes[0].rawValue); } catch (e) {}
+      }, 350);
+      return;
+    }
+  }
+  try {
+    await loadScriptOnce('https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js');
+    const canvas = document.createElement('canvas');
+    const ctx2 = canvas.getContext('2d', { willReadFrequently: true });
+    S._zapScanTimer = setInterval(() => {
+      if (!S._zapStream || !video.videoWidth) return;
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      ctx2.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const img = ctx2.getImageData(0, 0, canvas.width, canvas.height);
+      const found = window.jsQR && jsQR(img.data, img.width, img.height);
+      if (found && found.data) onCode(found.data);
+    }, 300);
+  } catch (e) {
+    if (status) status.textContent = 'QR scanning could not start here — type the 6-digit code instead.';
+  }
+}
+function stopZapScan(){
+  if (S._zapScanTimer){ clearInterval(S._zapScanTimer); S._zapScanTimer = null; }
+  if (S._zapStream){ try { S._zapStream.getTracks().forEach(tr => tr.stop()); } catch (e) {} S._zapStream = null; }
+  const v = document.getElementById('zapVideo'); if (v) v.srcObject = null;
 }
 
 /* ================= Chat backup (local + Google Drive) ================= */
