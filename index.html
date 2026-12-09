@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>SynQ — Talk freely. Vanish softly.</title>
 <meta name="description" content="SynQ — a messaging app with direct chats, an on-device AI companion and temporary Ghost Rooms.">
 <meta name="theme-color" content="#0d9488">
@@ -60,10 +60,15 @@ try{var t=JSON.parse(localStorage.getItem('synq_prefs_v2')||'{}');if(t.theme==='
 /* ============ base ============ */
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
+html{overflow:hidden;overscroll-behavior:none}
 body{
   font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   background:var(--bg); color:var(--ink); font-size:var(--fs-base);
   -webkit-font-smoothing:antialiased; overflow:hidden;
+  /* Mobile keyboard lock: the document itself is pinned to the viewport.
+     Dragging the header/composer can never push the page up or leave a
+     blank gap above the keyboard — only inner lists scroll. */
+  position:fixed; inset:0; width:100%; overscroll-behavior:none;
 }
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input,textarea,select{font:inherit;color:inherit}
@@ -114,7 +119,7 @@ a{color:var(--brand)}
 .form-ok{background:var(--surface-3);color:var(--brand);border-radius:var(--r-md);
   padding:10px 14px;font-size:var(--fs-sm);font-weight:600;margin-bottom:var(--sp-3)}
 /* ============ auth screen ============ */
-#authRoot{position:fixed;inset:0;overflow:auto;background:var(--bg);background-image:var(--dot);background-size:22px 22px;
+#authRoot{position:fixed;inset:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--bg);background-image:var(--dot);background-size:22px 22px;
   display:flex;align-items:flex-start;justify-content:center;padding:5vh var(--sp-4) var(--sp-8)}
 .auth-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-xl);
   box-shadow:var(--shadow);width:100%;max-width:430px;padding:var(--sp-6)}
@@ -133,7 +138,7 @@ a{color:var(--brand)}
 .linklike{color:var(--brand);font-weight:700;cursor:pointer;background:none;border:0;font-size:inherit;padding:0}
 .linklike:hover{text-decoration:underline}
 /* ============ app shell ============ */
-#app{height:100dvh;max-width:var(--app-max);margin:0 auto;display:grid;
+#app{height:var(--vvh,100dvh);max-width:var(--app-max);margin:0 auto;display:grid;
   grid-template-columns:var(--rail-w) var(--list-w) minmax(0,1fr);
   background:var(--bg);background-image:var(--dot);background-size:22px 22px}
 /* rail */
@@ -164,7 +169,7 @@ a{color:var(--brand)}
 .searchbox svg{width:17px;height:17px;color:var(--muted);flex:none}
 .searchbox input{flex:1;border:0;background:transparent;padding:10px 0;font-size:var(--fs-base);min-width:0}
 .searchbox input:focus{outline:none}
-.list-scroll{flex:1;overflow-y:auto;padding:0 var(--sp-2) var(--sp-3);min-height:0}
+.list-scroll{flex:1;overflow-y:auto;padding:0 var(--sp-2) var(--sp-3);min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .conv-item{display:flex;gap:var(--sp-3);padding:10px;border-radius:var(--r-lg);cursor:pointer;align-items:center;
   transition:background var(--t-fast);border:1px solid transparent}
 .conv-item:hover{background:var(--surface-2)}
@@ -200,7 +205,7 @@ a{color:var(--brand)}
 .icon-btn:hover{background:var(--surface-2);color:var(--ink)}
 .icon-btn svg{width:21px;height:21px}
 .back-btn{display:none}
-.msgs{flex:1;overflow-y:auto;padding:var(--sp-4);display:flex;flex-direction:column;gap:3px;min-height:0;
+.msgs{flex:1;overflow-y:auto;padding:var(--sp-4);display:flex;flex-direction:column;gap:3px;min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
   background-image:var(--dot);background-size:22px 22px}
 .day-sep{align-self:center;background:var(--surface);border:1px solid var(--line);color:var(--muted);
   font-size:var(--fs-xs);font-weight:700;padding:4px 12px;border-radius:var(--r-full);margin:var(--sp-3) 0;box-shadow:var(--shadow-sm)}
@@ -233,7 +238,7 @@ a{color:var(--brand)}
 .send-btn:hover{transform:scale(1.06)}
 .send-btn svg{width:20px;height:20px}
 /* hero / generic main views */
-.main-scroll{flex:1;overflow-y:auto;min-height:0;padding:var(--sp-5) var(--sp-4)}
+.main-scroll{flex:1;overflow-y:auto;min-height:0;padding:var(--sp-5) var(--sp-4);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .hero{text-align:center;padding:var(--sp-6) var(--sp-4) var(--sp-4)}
 .hero .ghost-big{font-size:56px}
 .hero h2{font-size:var(--fs-2xl);font-weight:800;letter-spacing:-.02em;margin-top:var(--sp-2)}
@@ -267,7 +272,7 @@ a{color:var(--brand)}
 #modalRoot:empty{display:none}
 .modal-back{position:fixed;inset:0;background:rgba(4,20,16,.5);z-index:var(--z-overlay);display:flex;align-items:center;justify-content:center;padding:var(--sp-4)}
 .modal{background:var(--surface);border-radius:var(--r-xl);box-shadow:var(--shadow-lg);width:100%;max-width:430px;
-  max-height:calc(100dvh - 40px);overflow-y:auto;padding:var(--sp-5);animation:modalIn .22s var(--ease)}
+  max-height:calc(var(--vvh,100dvh) - 40px);overflow-y:auto;padding:var(--sp-5);animation:modalIn .22s var(--ease);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @keyframes modalIn{from{transform:translateY(10px) scale(.98);opacity:0}to{transform:none;opacity:1}}
 .modal h3{font-size:var(--fs-lg);font-weight:800;margin-bottom:var(--sp-3)}
 .modal .mrow{display:flex;gap:var(--sp-2);margin-top:var(--sp-4)}
@@ -320,7 +325,7 @@ a{color:var(--brand)}
 .crop-zoom input{flex:1;accent-color:var(--brand)}
 /* keyboard-open (mobile): the fixed main panel tracks the visual viewport */
 body.kb-open #bottomNav{display:none}
-body.kb-open #mainPanel{height:var(--vvh,100dvh);padding-bottom:0}
+body.kb-open #mainPanel{height:var(--vvh,100dvh);padding-bottom:0;top:var(--vvtop,0px)}
 /* ============ responsive ============ */
 @media (max-width:1400px){ :root{--list-w:var(--list-w-md)} }
 @media (max-width:1024px){
@@ -4045,12 +4050,33 @@ async function driveRestore(btn){
 /* ================= mobile keyboard / visual viewport ================= */
 if (window.visualViewport){
   const vv = window.visualViewport;
+  let kbWasOpen = false;
+  let vvMaxH = vv.height, vvLastW = vv.width;
   const onVV = () => {
     document.documentElement.style.setProperty('--vvh', vv.height + 'px');
-    document.body.classList.toggle('kb-open', window.innerHeight - vv.height > 120);
+    document.documentElement.style.setProperty('--vvtop', vv.offsetTop + 'px');
+    /* Keyboard detection must compare against the tallest viewport seen:
+       with interactive-widget=resizes-content the layout viewport shrinks
+       together with the visual viewport, so innerHeight is no guide. */
+    if (vv.width !== vvLastW){ vvLastW = vv.width; vvMaxH = vv.height; }
+    else if (vv.height > vvMaxH) vvMaxH = vv.height;
+    const kbOpen = vvMaxH - vv.height > 120;
+    document.body.classList.toggle('kb-open', kbOpen);
+    /* The layout viewport must never stay panned/scrolled: if the browser
+       shifted it (input focus, composer drag), snap it straight back. */
+    if (window.scrollY !== 0 || window.scrollX !== 0) window.scrollTo(0, 0);
+    if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+    if (document.body.scrollTop !== 0) document.body.scrollTop = 0;
+    /* Keyboard just opened: keep the latest messages in view. */
+    if (kbOpen && !kbWasOpen){
+      const m = document.querySelector('#msgs');
+      if (m) requestAnimationFrame(() => { m.scrollTop = m.scrollHeight; });
+    }
+    kbWasOpen = kbOpen;
   };
   vv.addEventListener('resize', onVV);
   vv.addEventListener('scroll', onVV);
+  window.addEventListener('scroll', () => { if (window.scrollY !== 0) window.scrollTo(0, 0); }, { passive: true });
   onVV();
 }
 
