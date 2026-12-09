@@ -1160,3 +1160,30 @@ delete from public.ghost_rooms
 -- OAuth credentials (see GOOGLE_OAUTH_SETUP.md) and optional custom SMTP
 -- (see SMTP_SETUP.md).
 -- ============================================================================
+
+-- ============================================================================
+-- PART 9 — File sharing up to 25 MB in chat-media (APPLIED 9 Dec 2026)
+-- Widens the chat-media bucket from images-only/5 MB to safe file types at
+-- 25 MB. Executable / scriptable types stay blocked (no html, svg, exe, js),
+-- which keeps stored files from ever becoming an XSS vector. The bucket's
+-- own-folder RLS policies from Part 6/8 are unchanged.
+-- ============================================================================
+
+update storage.buckets
+   set file_size_limit = 26214400,
+       allowed_mime_types = array[
+         'image/png','image/jpeg','image/webp','image/gif',
+         'application/pdf',
+         'application/msword',
+         'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+         'text/plain',
+         'application/zip','application/x-zip-compressed',
+         'audio/mpeg','audio/wav','audio/x-wav','audio/ogg',
+         'video/mp4','video/webm',
+         'application/octet-stream'
+       ]
+ where id = 'chat-media';
+
+-- ============================================================================
+-- End of Part 9.
+-- ============================================================================

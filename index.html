@@ -348,6 +348,23 @@ body.kb-open #mainPanel{height:var(--vvh,100dvh);padding-bottom:0}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}
 }
+/* file attachments + p2p + backup */
+.file-card{display:flex;align-items:center;gap:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-md);padding:10px 12px;min-width:210px;max-width:280px}
+.file-card .fic{font-size:26px;line-height:1;flex:none}
+.file-card .fmeta{min-width:0;flex:1}
+.file-card .fname{font-weight:600;font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-card .fsize{color:var(--muted);font-size:var(--fs-xs)}
+.file-card .fdl{flex:none;text-decoration:none}
+.msg-media{display:block;max-width:280px;width:100%;border-radius:var(--r-md);margin-bottom:4px;background:#000}
+audio.msg-media{background:transparent;height:40px}
+.upbar{display:none;align-items:center;gap:10px;padding:8px 14px;background:var(--surface);border-top:1px solid var(--border);font-size:var(--fs-sm)}
+.upbar.on{display:flex}
+.upbar .track{flex:1;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.upbar .fill{height:100%;width:0%;background:var(--accent);border-radius:3px;transition:width .15s}
+.p2p-card{border:1.5px dashed var(--accent);border-radius:var(--r-lg);padding:12px 14px;margin:10px 14px;background:var(--surface);font-size:var(--fs-sm)}
+.p2p-card .track{height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden;margin-top:8px}
+.p2p-card .fill{height:100%;width:0%;background:var(--accent);transition:width .15s}
+.p2p-card .row{display:flex;gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -374,6 +391,7 @@ body.kb-open #mainPanel{height:var(--vvh,100dvh);padding-bottom:0}
 <div id="modalRoot"></div>
 <div id="toastRoot" aria-live="polite"></div>
 
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script type="importmap">
 {"imports":{"@supabase/supabase-js":"https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"}}
 </script>
@@ -881,11 +899,50 @@ function parseImgBody(body){
 function previewText(body){
   const img = parseImgBody(body);
   if (img) return '📷 Photo' + (img.caption ? ' · ' + img.caption : '');
+  const f = parseFileBody(body);
+  if (f) return '📎 ' + f.name;
   return String(body || '');
+}
+function humanSize(n){
+  n = Number(n) || 0;
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+/* File messages use the same body-marker trick as images:
+     body = "file|" + <public chat-media URL> + "|" + <name> + "|" + <bytes> + "|" + <mime>
+   Only URLs on our own Supabase storage host are ever rendered, and the
+   name/mime are escaped at render time. */
+function parseFileBody(body){
+  if (typeof body !== 'string' || !body.startsWith('file|')) return null;
+  const parts = body.slice(5).split('|');
+  if (parts.length < 4) return null;
+  const [url, name, size, mime] = parts;
+  if (!/^https:\/\/mpmrvadatxyarxupcbnp\.supabase\.co\/storage\/v1\/object\/public\/chat-media\/[^\s|]+$/.test(url)) return null;
+  return { url, name: name || 'file', size: Number(size) || 0, mime: mime || '' };
+}
+function fileIcon(name, mime){
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if ((mime || '').startsWith('audio/')) return '🎵';
+  if ((mime || '').startsWith('video/')) return '🎬';
+  if (ext === 'pdf') return '📕';
+  if (ext === 'zip') return '🗜️';
+  if (ext === 'doc' || ext === 'docx') return '📘';
+  if (ext === 'txt') return '📄';
+  return '📎';
 }
 function bubbleBodyHtml(m){
   const img = parseImgBody(m.body);
   if (img) return `<img class="msg-img" src="${esc(img.url)}" alt="Shared image" loading="lazy">${img.caption ? `<div class="btext">${esc(img.caption)}</div>` : ''}`;
+  const f = parseFileBody(m.body);
+  if (f){
+    if (f.mime.startsWith('audio/'))
+      return `<audio class="msg-media" controls preload="metadata" src="${esc(f.url)}"></audio><div class="btext small">${esc(f.name)} · ${esc(humanSize(f.size))} · <a href="${esc(f.url)}" download="${esc(f.name)}">Download</a></div>`;
+    if (f.mime.startsWith('video/'))
+      return `<video class="msg-media" controls preload="metadata" src="${esc(f.url)}"></video><div class="btext small">${esc(f.name)} · ${esc(humanSize(f.size))} · <a href="${esc(f.url)}" download="${esc(f.name)}">Download</a></div>`;
+    return `<div class="file-card"><div class="fic">${fileIcon(f.name, f.mime)}</div><div class="fmeta"><div class="fname" title="${esc(f.name)}">${esc(f.name)}</div><div class="fsize">${esc(humanSize(f.size))}</div></div><a class="btn sm primary fdl" href="${esc(f.url)}" download="${esc(f.name)}">Download</a></div>`;
+  }
   return `<div class="btext">${esc(m.body)}</div>`;
 }
 
@@ -980,6 +1037,7 @@ async function openConversation(convId){
   scrollMsgsToBottom();
   markRead(convId);
   setupTyping('typing-c-' + convId);
+  mountP2PCards();
 }
 async function markRead(convId){
   const conv = S.convs.find(c => c.id === convId);
@@ -1038,30 +1096,71 @@ async function retryMessage(id){
   replaceMessageDom(temp);
   await persistMessage(temp);
 }
-const CHAT_MEDIA_MAX = 5 * 1024 * 1024;
-async function sendImageAttachment(file){
+const CHAT_MEDIA_MAX = 25 * 1024 * 1024;
+const ALLOWED_FILE_EXTS = ['jpg','jpeg','png','gif','webp','pdf','doc','docx','txt','zip','mp3','wav','ogg','mp4','webm'];
+function showUpBar(label, pct){
+  let bar = $('#upBar');
+  if (!bar){
+    const form = $('#composerForm');
+    if (!form) return;
+    bar = document.createElement('div');
+    bar.className = 'upbar'; bar.id = 'upBar';
+    bar.innerHTML = '<span class="ulabel"></span><div class="track"><div class="fill"></div></div><span class="upct"></span>';
+    form.parentNode.insertBefore(bar, form);
+  }
+  bar.classList.add('on');
+  bar.querySelector('.ulabel').textContent = label;
+  bar.querySelector('.fill').style.width = pct + '%';
+  bar.querySelector('.upct').textContent = Math.round(pct) + '%';
+}
+function hideUpBar(){ const b = $('#upBar'); if (b) b.remove(); }
+async function uploadToChatMedia(file, path){
+  const { data: sess } = await sb.auth.getSession();
+  const token = sess && sess.session ? sess.session.access_token : '';
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', SUPABASE_URL + '/storage/v1/object/chat-media/' + path);
+    xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+    xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = e => { if (e.lengthComputable) showUpBar('Uploading ' + file.name, (e.loaded / e.total) * 100); };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300) ? resolve() : reject(new Error('upload ' + xhr.status + ' ' + xhr.responseText));
+    xhr.onerror = () => reject(new Error('upload network error'));
+    xhr.send(file);
+  });
+}
+async function sendAttachment(file){
   if (!file) return;
   const inRoom = S.view === 'ghost' && !!S.openRoomId;
   const inChat = S.view === 'chats' && !!S.openConvId;
   if (!inRoom && !inChat) return;
-  if (!file.type || !file.type.startsWith('image/')){ toast('Choose an image file'); return; }
-  if (file.size > CHAT_MEDIA_MAX){ toast('Image must be under 5 MB'); return; }
+  const ext = ((file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '')).slice(0, 5);
+  const isImage = !!file.type && file.type.startsWith('image/');
+  if (!ALLOWED_FILE_EXTS.includes(ext)){ toast('That file type is not allowed — images, PDF, DOC, TXT, ZIP, audio and video only'); return; }
+  if (file.size > CHAT_MEDIA_MAX){
+    if (inChat){ startP2POffer(file); return; }
+    toast('Files over 25 MB can only be sent directly (P2P) inside a DM chat, not in Ghost Rooms'); return;
+  }
   const ta = $('#composerInput');
   const caption = ta ? ta.value.trim().slice(0, 500) : '';
   const btn = document.querySelector('[data-act="attach"]');
   if (btn) btn.disabled = true;
-  toast('Uploading image…');
-  const ext = ((file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png').slice(0, 5);
   const path = `${me()}/${crypto.randomUUID()}.${ext}`;
-  const { error: upErr } = await sb.storage.from('chat-media').upload(path, file, { contentType: file.type });
-  if (upErr){
-    console.error(upErr);
+  try {
+    showUpBar('Uploading ' + file.name, 0);
+    await uploadToChatMedia(file, path);
+  } catch (err){
+    console.error(err);
+    hideUpBar();
     if (btn) btn.disabled = false;
-    toast('Image upload is not available right now — please try again later');
+    toast('Upload failed — check your connection and try again');
     return;
   }
+  hideUpBar();
   const { data } = sb.storage.from('chat-media').getPublicUrl(path);
-  const body = 'img|' + data.publicUrl + '|' + caption.replace(/\|/g, ' ');
+  const body = isImage
+    ? 'img|' + data.publicUrl + '|' + caption.replace(/\|/g, ' ')
+    : 'file|' + data.publicUrl + '|' + file.name.replace(/\|/g, ' ').slice(0, 120) + '|' + file.size + '|' + (file.type || 'application/octet-stream');
   if (ta){ ta.value = ''; autoGrow(ta); }
   if (inChat){
     const convId = S.openConvId;
@@ -1309,6 +1408,7 @@ function teardownRealtime(){
   if (S.roomPollTimer){ clearInterval(S.roomPollTimer); S.roomPollTimer = null; }
   (S.channels || []).forEach(c => { try { sb.removeChannel(c); } catch(e) {} });
   S.channels = [];
+  cleanupP2P();
 }
 function subscribeRealtime(){
   /* Re-subscribing (or a later logout/login cycle) must never stack
@@ -1334,6 +1434,7 @@ function subscribeRealtime(){
   roomCh.on('postgres_changes', { event: '*', schema: 'public', table: 'ghost_rooms' }, () => debouncedLoadRooms());
   roomCh.subscribe();
   S.channels.push(roomCh);
+  subscribeP2PInbox();
   /* Poll fallback while the Ghost view is open: keeps the room lists
      fresh (<=12s) even for any event RLS keeps from this client.
      Realtime normally beats it to the update. The handle is stored so
@@ -1599,8 +1700,8 @@ function welcomeHtml(big, title, text){
 function composerHtml(key, placeholder){
   const draft = esc(S.drafts[key] || '');
   const attach = key !== 'ai' ? `
-    <button class="attach-btn" type="button" data-act="attach" aria-label="Attach an image">${I.clip}</button>
-    <input type="file" id="attachFile" accept="image/*" class="hidden" aria-hidden="true" tabindex="-1">` : '';
+    <button class="attach-btn" type="button" data-act="attach" aria-label="Attach a photo or file">${I.clip}</button>
+    <input type="file" id="attachFile" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt,.zip,.mp3,.wav,.ogg,.mp4,.webm" class="hidden" aria-hidden="true" tabindex="-1">` : '';
   return `
   <form class="composer" id="composerForm" data-context="${esc(key)}">
     ${attach}
@@ -1936,6 +2037,16 @@ function settingsMainHtml(){
       <p class="small muted" style="line-height:1.6">Appearance and notification preferences are stored on this device only. SynQ 2.0 does not send push notifications yet, so the notification switch is a saved preference, not an active alert system.</p>
     </div>
     <div class="card">
+      <h3>Chat Backup</h3>
+      <p class="small muted" style="line-height:1.6;margin-bottom:var(--sp-3)">Back up your profile, DM conversations and joined Ghost Rooms as one <strong>synq-backup.json</strong> file. Google Drive backup asks for Drive permission only here, only for files SynQ itself creates — your normal Google sign-in is untouched.</p>
+      <div class="kv"><span class="k">Google Drive</span><span class="v" id="lastBackup">${localStorage.getItem('synq_last_backup') ? 'Last backed up: ' + esc(new Date(localStorage.getItem('synq_last_backup')).toLocaleString()) : 'Not backed up yet'}</span></div>
+      <button class="btn primary block" data-act="backup-drive" style="margin-top:var(--sp-2)">Back up to Google Drive</button>
+      <button class="btn block" data-act="restore-drive" style="margin-top:var(--sp-2)">Restore / View from Google Drive</button>
+      <div id="restoreBox" style="margin-top:var(--sp-2)"></div>
+      <div class="g-divider">or, works for everyone</div>
+      <button class="btn block" data-act="backup-local">Download Local Backup (.json)</button>
+    </div>
+    <div class="card">
       <h3>About SynQ</h3>
       <div class="kv"><span class="k">Version</span><span class="v">2.0.0</span></div>
       <div class="kv"><span class="k">Tagline</span><span class="v">Talk freely. Vanish softly.</span></div>
@@ -2267,6 +2378,13 @@ document.addEventListener('click', e => {
     case 'resend-confirm': doResendConfirm(); break;
     case 'convert-resend': doConvertResend(el); break;
     case 'logout': doLogout(); break;
+    case 'p2p-accept': acceptP2P(el.dataset.tid); break;
+    case 'p2p-decline': declineP2P(el.dataset.tid); break;
+    case 'p2p-cancel': cancelP2P(el.dataset.tid); break;
+    case 'backup-local': localBackup(el); break;
+    case 'backup-drive': driveBackup(el); break;
+    case 'restore-drive': driveRestore(el); break;
+    case 'restore-download': if (window._lastDriveBackup) downloadJson(window._lastDriveBackup, 'synq-backup.json'); break;
     case 'theme-set': {
       /* Re-render in place without losing the reader's place: capture the
          scroll positions of both panels and restore them after render. */
@@ -2312,7 +2430,7 @@ document.addEventListener('change', e => {
     e.target.value = '';
   }
   if (e.target && e.target.id === 'attachFile'){
-    sendImageAttachment(e.target.files && e.target.files[0]);
+    sendAttachment(e.target.files && e.target.files[0]);
     e.target.value = '';
   }
 });
@@ -2325,6 +2443,374 @@ document.addEventListener('submit', e => {
     else if (key === 'ai') sendAi();
   }
 });
+
+/* ================= Direct P2P file transfer (WebRTC) =================
+   Files over 25 MB never touch any server: they stream browser to
+   browser over a WebRTC DataChannel. Supabase Realtime Broadcast is
+   used only for signaling (offers, SDP, ICE) on a per-user channel
+   named synq-p2p-<userId>: you listen on your own channel, and you
+   send by joining the peer's channel. */
+const P2P_CHUNK = 64 * 1024;
+S.p2pSendCh = {};       // userId -> channel used to send to that user
+S.p2pOffers = {};       // tid -> incoming offer waiting for accept/decline
+S.p2pLive = {};         // tid -> active transfer state
+function p2pSend(toUserId, event, payload){
+  return new Promise(resolve => {
+    let ch = S.p2pSendCh[toUserId];
+    if (!ch){
+      ch = sb.channel('synq-p2p-' + toUserId, { config: { broadcast: { self: false } } });
+      S.p2pSendCh[toUserId] = ch;
+      ch.subscribe(async status => {
+        if (status === 'SUBSCRIBED'){ await ch.send({ type: 'broadcast', event, payload }); resolve(true); }
+      });
+      setTimeout(() => resolve(false), 6000);
+    } else {
+      ch.send({ type: 'broadcast', event, payload }).then(() => resolve(true)).catch(() => resolve(false));
+    }
+  });
+}
+function subscribeP2PInbox(){
+  const ch = sb.channel('synq-p2p-' + me(), { config: { broadcast: { self: false } } });
+  ch.on('broadcast', { event: 'offer' }, ({ payload }) => onP2POffer(payload));
+  ch.on('broadcast', { event: 'accept' }, ({ payload }) => onP2PAccept(payload));
+  ch.on('broadcast', { event: 'decline' }, ({ payload }) => onP2PDecline(payload));
+  ch.on('broadcast', { event: 'cancel' }, ({ payload }) => onP2PCancel(payload));
+  ch.on('broadcast', { event: 'signal' }, ({ payload }) => onP2PSignal(payload));
+  ch.subscribe();
+  S.channels.push(ch);
+}
+function p2pCardHtml(tid, title, sub, actionsHtml){
+  return `<div class="p2p-card" id="p2p-${tid}">
+    <div><strong>${esc(title)}</strong></div>
+    <div class="muted p2p-sub">${esc(sub)}</div>
+    <div class="track" style="display:none"><div class="fill"></div></div>
+    <div class="p2p-status small muted" style="margin-top:6px"></div>
+    ${actionsHtml || ''}
+  </div>`;
+}
+function mountP2PCards(){
+  const wrap = $('#msgs'); if (!wrap) return;
+  for (const tid of Object.keys(S.p2pOffers)){
+    const o = S.p2pOffers[tid];
+    if (o.convId === S.openConvId && !document.getElementById('p2p-' + tid)){
+      wrap.insertAdjacentHTML('beforeend', p2pCardHtml(tid,
+        o.fromName + ' wants to send you a file directly',
+        o.name + ' · ' + humanSize(o.size) + ' · sent device-to-device, nothing is uploaded',
+        `<div class="row"><button class="btn primary sm" data-act="p2p-accept" data-tid="${tid}">Accept</button><button class="btn sm" data-act="p2p-decline" data-tid="${tid}">Decline</button></div>`));
+      scrollMsgsToBottom();
+    }
+  }
+  for (const tid of Object.keys(S.p2pLive)){
+    const t = S.p2pLive[tid];
+    if (t.convId === S.openConvId && !document.getElementById('p2p-' + tid)){
+      wrap.insertAdjacentHTML('beforeend', p2pCardHtml(tid, t.title, t.sub,
+        `<div class="row"><button class="btn sm" data-act="p2p-cancel" data-tid="${tid}">Cancel</button></div>`));
+      p2pProgress(tid, t.sent || t.received || 0, t.size);
+    }
+  }
+}
+function p2pProgress(tid, bytes, total){
+  const card = document.getElementById('p2p-' + tid); if (!card) return;
+  const track = card.querySelector('.track'); if (track) track.style.display = 'block';
+  const fill = card.querySelector('.fill'); if (fill) fill.style.width = (total ? Math.min(100, (bytes / total) * 100) : 0) + '%';
+  const st = card.querySelector('.p2p-status'); if (st) st.textContent = humanSize(bytes) + ' of ' + humanSize(total);
+}
+function p2pStatus(tid, text){
+  const card = document.getElementById('p2p-' + tid);
+  if (card){ const st = card.querySelector('.p2p-status'); if (st) st.textContent = text; }
+}
+function p2pFinishCard(tid, text){
+  const card = document.getElementById('p2p-' + tid);
+  if (card){ const row = card.querySelector('.row'); if (row) row.remove(); p2pStatus(tid, text); }
+}
+function newPC(tid){
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  pc.onicecandidate = e => {
+    const t = S.p2pLive[tid];
+    if (e.candidate && t) p2pSend(t.peer, 'signal', { tid, to: t.peer, kind: 'ice', data: e.candidate.toJSON() });
+  };
+  return pc;
+}
+async function startP2POffer(file){
+  const conv = S.convs.find(c => c.id === S.openConvId);
+  const peer = conv ? convPeerProfile(conv) : null;
+  if (!conv || !peer){ toast('Open a DM chat to send a file directly'); return; }
+  const tid = crypto.randomUUID();
+  S.p2pLive[tid] = { tid, role: 'sender', peer: peer.id, convId: conv.id, file, size: file.size, sent: 0,
+    title: 'Sending directly to ' + peer.display_name, sub: file.name + ' · ' + humanSize(file.size) + ' · waiting for them to accept…' };
+  mountP2PCards();
+  const sent = await p2pSend(peer.id, 'offer', { tid, from: me(), fromName: (S.profile && S.profile.display_name) || 'Someone',
+    convId: conv.id, name: file.name.slice(0, 120), size: file.size, mime: file.type || '' });
+  if (!sent){ p2pFinishCard(tid, 'Could not reach them.'); delete S.p2pLive[tid]; toast('Direct P2P transfer needs both users online'); return; }
+  S.p2pLive[tid].timer = setTimeout(() => {
+    if (S.p2pLive[tid] && !S.p2pLive[tid].pc){
+      p2pSend(peer.id, 'cancel', { tid, to: peer.id });
+      p2pFinishCard(tid, 'Not accepted in time.');
+      delete S.p2pLive[tid];
+      toast('Direct P2P transfer needs both users online — ' + peer.display_name + ' did not accept within 30 seconds');
+    }
+  }, 30000);
+}
+function onP2POffer(p){
+  if (!p || p.from === me()) return;
+  S.p2pOffers[p.tid] = p;
+  if (p.convId === S.openConvId && S.view === 'chats') mountP2PCards();
+  else toast(p.fromName + ' wants to send you ' + p.name + ' (' + humanSize(p.size) + ') directly — open the chat to accept');
+  setTimeout(() => { if (S.p2pOffers[p.tid]){ delete S.p2pOffers[p.tid]; p2pFinishCard(p.tid, 'Offer expired.'); } }, 35000);
+}
+async function acceptP2P(tid){
+  const o = S.p2pOffers[tid]; if (!o) return;
+  delete S.p2pOffers[tid];
+  const card = document.getElementById('p2p-' + tid); if (card) card.remove();
+  S.p2pLive[tid] = { tid, role: 'receiver', peer: o.from, convId: o.convId, size: o.size, name: o.name, mime: o.mime, received: 0, parts: [],
+    title: 'Receiving directly from ' + o.fromName, sub: o.name + ' · ' + humanSize(o.size) };
+  mountP2PCards();
+  const pc = newPC(tid);
+  S.p2pLive[tid].pc = pc;
+  pc.ondatachannel = e => {
+    const dc = e.channel;
+    S.p2pLive[tid].dc = dc;
+    dc.binaryType = 'arraybuffer';
+    dc.onmessage = ev => onP2PData(tid, ev.data);
+    dc.onclose = () => { const t = S.p2pLive[tid]; if (t && !t.done) p2pFinishCard(tid, 'Connection closed.'); };
+  };
+  await p2pSend(o.from, 'accept', { tid, to: o.from });
+  p2pStatus(tid, 'Connecting…');
+}
+function declineP2P(tid){
+  const o = S.p2pOffers[tid]; if (!o) return;
+  delete S.p2pOffers[tid];
+  p2pSend(o.from, 'decline', { tid, to: o.from });
+  const card = document.getElementById('p2p-' + tid); if (card) card.remove();
+}
+async function onP2PAccept(p){
+  const t = S.p2pLive[p.tid];
+  if (!t || t.role !== 'sender') return;
+  clearTimeout(t.timer);
+  p2pStatus(p.tid, 'Connecting…');
+  const pc = newPC(p.tid);
+  t.pc = pc;
+  const dc = pc.createDataChannel('file');
+  dc.binaryType = 'arraybuffer';
+  dc.bufferedAmountLowThreshold = 512 * 1024;
+  t.dc = dc;
+  dc.onopen = () => pumpP2PFile(p.tid);
+  dc.onclose = () => { if (!t.done) p2pFinishCard(p.tid, 'Connection closed.'); };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  await p2pSend(t.peer, 'signal', { tid: p.tid, to: t.peer, kind: 'sdp', data: pc.localDescription.toJSON() });
+}
+function onP2PDecline(p){
+  const t = S.p2pLive[p.tid]; if (!t) return;
+  clearTimeout(t.timer);
+  p2pFinishCard(p.tid, 'Declined by the other side.');
+  cleanupP2PTransfer(p.tid);
+}
+function onP2PCancel(p){
+  if (S.p2pOffers[p.tid]){ delete S.p2pOffers[p.tid]; p2pFinishCard(p.tid, 'Cancelled by the sender.'); }
+  if (S.p2pLive[p.tid]){ p2pFinishCard(p.tid, 'Cancelled.'); cleanupP2PTransfer(p.tid); }
+}
+async function onP2PSignal(p){
+  const t = S.p2pLive[p.tid]; if (!t || !t.pc) return;
+  try {
+    if (p.kind === 'sdp'){
+      const desc = new RTCSessionDescription(p.data);
+      await t.pc.setRemoteDescription(desc);
+      if (desc.type === 'offer'){
+        const ans = await t.pc.createAnswer();
+        await t.pc.setLocalDescription(ans);
+        await p2pSend(t.peer, 'signal', { tid: p.tid, to: t.peer, kind: 'sdp', data: t.pc.localDescription.toJSON() });
+      }
+    } else if (p.kind === 'ice'){
+      await t.pc.addIceCandidate(new RTCIceCandidate(p.data));
+    }
+  } catch (e){ console.error('p2p signal', e); }
+}
+async function pumpP2PFile(tid){
+  const t = S.p2pLive[tid]; if (!t) return;
+  const dc = t.dc, file = t.file;
+  try {
+    dc.send(JSON.stringify({ meta: true, name: file.name, size: file.size, mime: file.type || '' }));
+    let offset = 0;
+    while (offset < file.size){
+      if (dc.readyState !== 'open') throw new Error('closed');
+      if (dc.bufferedAmount > 1024 * 1024){ await new Promise(r => { dc.onbufferedamountlow = r; setTimeout(r, 250); }); continue; }
+      const buf = await file.slice(offset, offset + P2P_CHUNK).arrayBuffer();
+      dc.send(buf);
+      offset += buf.byteLength;
+      t.sent = offset;
+      p2pProgress(tid, offset, file.size);
+    }
+    dc.send('EOF');
+    t.done = true;
+    p2pProgress(tid, file.size, file.size);
+    p2pFinishCard(tid, 'Sent ✓ — the file went straight to their device, nothing was uploaded.');
+    setTimeout(() => cleanupP2PTransfer(tid, true), 1500);
+  } catch (e){
+    p2pFinishCard(tid, 'Transfer interrupted.');
+    cleanupP2PTransfer(tid);
+  }
+}
+function onP2PData(tid, data){
+  const t = S.p2pLive[tid]; if (!t) return;
+  if (typeof data === 'string'){
+    if (data === 'EOF'){
+      t.done = true;
+      const blob = new Blob(t.parts, { type: t.mime || 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (t.name || 'file').replace(/[\\/:*?"<>|]/g, '_');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      p2pProgress(tid, t.size, t.size);
+      p2pFinishCard(tid, 'Received ✓ — saved to your downloads.');
+      setTimeout(() => cleanupP2PTransfer(tid, true), 1500);
+    }
+    return;
+  }
+  t.parts.push(data);
+  t.received += data.byteLength;
+  p2pProgress(tid, t.received, t.size);
+}
+function cleanupP2PTransfer(tid, keepCard){
+  const t = S.p2pLive[tid]; if (!t) return;
+  clearTimeout(t.timer);
+  try { if (t.dc) t.dc.close(); } catch(e) {}
+  try { if (t.pc) t.pc.close(); } catch(e) {}
+  delete S.p2pLive[tid];
+  if (!keepCard){ const c = document.getElementById('p2p-' + tid); if (c) c.remove(); }
+}
+function cancelP2P(tid){
+  const t = S.p2pLive[tid];
+  if (t){ p2pSend(t.peer, 'cancel', { tid, to: t.peer }); p2pFinishCard(tid, 'Cancelled.'); cleanupP2PTransfer(tid, true); }
+  if (S.p2pOffers[tid]) declineP2P(tid);
+}
+function cleanupP2P(){
+  for (const tid of Object.keys(S.p2pLive || {})) cleanupP2PTransfer(tid);
+  S.p2pOffers = {};
+  for (const uid of Object.keys(S.p2pSendCh || {})){ try { sb.removeChannel(S.p2pSendCh[uid]); } catch(e) {} }
+  S.p2pSendCh = {};
+}
+
+/* ================= Chat backup (local + Google Drive) ================= */
+const GOOGLE_DRIVE_CLIENT_ID = '707570994425-k0lq4c5t9vdvqp8vnerpi7lv53lnb7n6.apps.googleusercontent.com';
+async function buildBackup(){
+  const { data: myMems } = await sb.from('conversation_members').select('conversation_id').eq('user_id', me());
+  const convIds = (myMems || []).map(r => r.conversation_id);
+  const conversations = [];
+  for (const cid of convIds){
+    const conv = S.convs.find(c => c.id === cid);
+    const { data: msgs } = await sb.from('messages').select('id, sender_id, body, created_at, edited_at, deleted_at')
+      .eq('conversation_id', cid).order('created_at', { ascending: true }).limit(1000);
+    conversations.push({ id: cid, title: conv ? convTitle(conv) : 'Conversation', is_group: !!(conv && conv.is_group), messages: msgs || [] });
+  }
+  const { data: myRooms } = await sb.from('ghost_members').select('room_id').eq('user_id', me());
+  const rooms = [];
+  for (const r of (myRooms || [])){
+    const room = (S.rooms || []).find(x => x.id === r.room_id) || (S.myRooms || []).find(x => x.id === r.room_id);
+    const { data: msgs } = await sb.from('ghost_messages').select('id, sender_id, sender_name, body, created_at')
+      .eq('room_id', r.room_id).order('created_at', { ascending: true }).limit(1000);
+    rooms.push({ id: r.room_id, name: room ? room.name : 'Ghost Room', messages: msgs || [] });
+  }
+  return { app: 'SynQ', format: 'synq-backup', version: 1, exported_at: new Date().toISOString(),
+    profile: { id: me(), display_name: S.profile.display_name, username: S.profile.username, about: S.profile.about, email: (S.user && S.user.email) || null },
+    conversations, ghost_rooms: rooms };
+}
+function downloadJson(obj, filename){
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+async function localBackup(btn){
+  if (btn){ btn.disabled = true; btn.textContent = 'Preparing…'; }
+  try { const data = await buildBackup(); downloadJson(data, 'synq-backup.json'); toast('Backup downloaded'); }
+  catch (e){ console.error(e); toast('Backup failed — please try again'); }
+  if (btn){ btn.disabled = false; btn.textContent = 'Download Local Backup (.json)'; }
+}
+let _driveToken = null, _driveTokenClient = null;
+function driveToken(){
+  return new Promise((resolve, reject) => {
+    if (_driveToken && Date.now() < _driveToken.exp - 60000) return resolve(_driveToken.token);
+    if (!window.google || !google.accounts || !google.accounts.oauth2) return reject(new Error('Google sign-in is still loading — try again in a moment'));
+    if (!GOOGLE_DRIVE_CLIENT_ID || GOOGLE_DRIVE_CLIENT_ID.startsWith('__')) return reject(new Error('Google Drive backup is not configured yet'));
+    _driveTokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_DRIVE_CLIENT_ID,
+      scope: 'https://www.googleapis.com/auth/drive.file',
+      callback: resp => {
+        if (resp && resp.access_token){ _driveToken = { token: resp.access_token, exp: Date.now() + (Number(resp.expires_in || 3600) * 1000) }; resolve(resp.access_token); }
+        else reject(new Error('Google sign-in was cancelled'));
+      },
+      error_callback: () => reject(new Error('Google sign-in failed'))
+    });
+    _driveTokenClient.requestAccessToken({ prompt: '' });
+  });
+}
+async function driveFetch(path, opts){
+  const token = await driveToken();
+  const res = await fetch('https://www.googleapis.com' + path, { ...opts, headers: { ...(opts && opts.headers ? opts.headers : {}), Authorization: 'Bearer ' + token } });
+  if (!res.ok) throw new Error('Drive request failed (' + res.status + ')');
+  return res;
+}
+async function findDriveBackup(){
+  const res = await driveFetch("/drive/v3/files?q=" + encodeURIComponent("name = 'synq-backup.json' and trashed = false") + "&fields=files(id,name,modifiedTime)&spaces=drive");
+  const j = await res.json();
+  return (j.files && j.files[0]) || null;
+}
+async function driveBackup(btn){
+  if (btn){ btn.disabled = true; btn.textContent = 'Backing up…'; }
+  try {
+    const data = await buildBackup();
+    const existing = await findDriveBackup();
+    const boundary = 'synq' + crypto.randomUUID().replace(/-/g, '');
+    const body = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' +
+      JSON.stringify({ name: 'synq-backup.json', mimeType: 'application/json' }) +
+      '\r\n--' + boundary + '\r\nContent-Type: application/json\r\n\r\n' +
+      JSON.stringify(data) + '\r\n--' + boundary + '--';
+    if (existing){
+      await driveFetch('/upload/drive/v3/files/' + existing.id + '?uploadType=multipart', { method: 'PATCH', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body });
+    } else {
+      await driveFetch('/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body });
+    }
+    localStorage.setItem('synq_last_backup', new Date().toISOString());
+    const el = $('#lastBackup'); if (el) el.textContent = 'Last backed up: ' + new Date().toLocaleString();
+    toast('Backed up to Google Drive ✓');
+  } catch (e){ console.error(e); toast(e.message || 'Drive backup failed'); }
+  if (btn){ btn.disabled = false; btn.textContent = 'Back up to Google Drive'; }
+}
+async function driveRestore(btn){
+  if (btn){ btn.disabled = true; btn.textContent = 'Fetching…'; }
+  const box = $('#restoreBox');
+  try {
+    const existing = await findDriveBackup();
+    if (!existing){ if (box) box.innerHTML = '<div class="form-error">No synq-backup.json found in your Google Drive yet.</div>'; return; }
+    const res = await driveFetch('/drive/v3/files/' + existing.id + '?alt=media');
+    const data = await res.json();
+    if (!data || data.app !== 'SynQ'){ if (box) box.innerHTML = '<div class="form-error">That file is not a SynQ backup.</div>'; return; }
+    let dmCount = 0, roomCount = 0;
+    (data.conversations || []).forEach(c => dmCount += (c.messages || []).length);
+    (data.ghost_rooms || []).forEach(r => roomCount += (r.messages || []).length);
+    /* Safe import: only MY OWN messages whose ids are not already in the
+       database (peer messages cannot be re-inserted under RLS, and
+       existing ids are ignored, so nothing ever duplicates). */
+    let imported = 0;
+    for (const c of (data.conversations || [])){
+      const mine = (c.messages || []).filter(m => m.sender_id === data.profile.id && !m.deleted_at);
+      for (let i = 0; i < mine.length; i += 100){
+        const chunk = mine.slice(i, i + 100).map(m => ({ id: m.id, conversation_id: c.id, sender_id: m.sender_id, body: m.body, created_at: m.created_at }));
+        const { data: ins, error } = await sb.from('messages').upsert(chunk, { onConflict: 'id', ignoreDuplicates: true }).select('id');
+        if (!error && ins) imported += ins.length;
+      }
+    }
+    if (box) box.innerHTML = `<div class="form-ok">Backup from ${esc(new Date(data.exported_at).toLocaleString())}: ${dmCount} DM messages and ${roomCount} Ghost Room messages.${imported ? ' Restored ' + imported + ' of your own missing messages.' : ' Nothing new to restore — everything is already in your account.'}</div>
+      <button class="btn block" type="button" data-act="restore-download" style="margin-top:var(--sp-2)">Download a copy of this backup</button>`;
+    window._lastDriveBackup = data;
+    if (imported){ await loadConversations(); if (S.view === 'settings') renderAll(); }
+    toast('Backup loaded from Drive');
+  } catch (e){ console.error(e); if (box) box.innerHTML = '<div class="form-error">' + esc(e.message || 'Restore failed') + '</div>'; }
+  if (btn){ btn.disabled = false; btn.textContent = 'Restore / View from Google Drive'; }
+}
 
 /* ================= mobile keyboard / visual viewport ================= */
 if (window.visualViewport){

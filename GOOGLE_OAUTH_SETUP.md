@@ -88,3 +88,23 @@ and password instead.
 | "Google sign-in is not switched on yet" in the app | Step 2 was not completed, or the provider toggle is off. |
 | Google says the app is "not verified" / blocks sign-in | The consent screen is in Testing mode and the user is not a listed test user. Add them under OAuth consent screen → Test users, or publish the consent screen. |
 | Guest upgrade button says manual linking is off | Do Step 4. |
+
+---
+
+## Google Drive backup (added 9 Dec 2026) — DONE
+
+Settings → Chat Backup uses Google Identity Services with ONLY the
+narrow `https://www.googleapis.com/auth/drive.file` scope (files SynQ
+itself creates). The main "Continue with Google" login was NOT given
+any Drive scope, so it stays warning-free. The two console checks the
+feature needs were completed on 9 Dec 2026:
+
+1. **Google Drive API: ENABLED** (APIs & Services → Library → Google
+   Drive API) for the "SynQ" Cloud project.
+2. **Authorized JavaScript origin added** to the "SynQ Web" OAuth
+   client: `https://synq-iamartya15s-projects.vercel.app`
+   (the Supabase redirect URI is unchanged).
+
+Only the public Client ID is used in the app code — never the client
+secret. If the site's domain ever changes, add the new origin to the
+same OAuth client or Drive backup will refuse to start.
