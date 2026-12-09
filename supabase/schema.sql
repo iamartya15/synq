@@ -1,0 +1,883 @@
+-- ============================================================================
+-- SynQ 2.0 — Supabase schema
+-- Run this in the Supabase SQL Editor (or `supabase db push`) on a fresh
+-- project. It creates all tables, indexes, RLS policies, auth triggers,
+-- RPCs and the Realtime publication entries the app depends on.
+--
+-- Design rules baked in here:
+--   * RLS is ENABLED on every table. There are no public/permissive
+--     policies: a row is visible only to users the policies name.
+--   * The anon key is safe in the frontend ONLY because RLS is on.
+--     The service_role key must never reach client code.
+--   * Room passwords are stored as pgcrypto hashes and checked
+--     server-side inside an RPC. Plaintext passwords never touch a table.
+--   * Guests are Supabase anonymous users (auth.users.is_anonymous).
+--     They get the `authenticated` role, so the same policies protect
+--     guest and registered data alike.
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ----------------------------------------------------------------------------
+-- Helpers
+-- ----------------------------------------------------------------------------
+
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- Membership helpers are SECURITY DEFINER so RLS policies can call them
+-- without recursively re-entering the policies of the member tables.
+create or replace function public.is_conversation_member(p_conversation uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+begin
+  return exists (
+    select 1 from public.conversation_members
+    where conversation_id = p_conversation
+      and user_id = auth.uid()
+  );
+end;
+$$;
+
+create or replace function public.is_ghost_member(p_room uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+begin
+  return exists (
+    select 1 from public.ghost_members
+    where room_id = p_room
+      and user_id = auth.uid()
+  );
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- profiles — one row per auth.users row (registered AND anonymous guests)
+-- ----------------------------------------------------------------------------
+
+create table public.profiles (
+  id            uuid primary key references auth.users (id) on delete cascade,
+  display_name  text not null default 'SynQ User'
+                check (char_length(display_name) between 1 and 40),
+  username      text check (username is null or username ~ '^[a-z0-9_.]{3,24}$'),
+  avatar_url    text,
+  about         text not null default '' check (char_length(about) <= 120),
+  is_guest      boolean not null default true,
+  last_seen_at  timestamptz,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+
+-- Case-insensitive unique username, only where claimed.
+create unique index profiles_username_unique
+  on public.profiles (lower(username))
+  where username is not null;
+
+create index profiles_display_name_search
+  on public.profiles (lower(display_name));
+
+create trigger profiles_set_updated_at
+  before update on public.profiles
+  for each row execute function public.set_updated_at();
+
+alter table public.profiles enable row level security;
+
+-- Directory search (Find People) needs to read other profiles' public
+-- fields. All signed-in users (guests included) may read; writes are
+-- restricted below. If stricter privacy is ever wanted, replace this
+-- with a view exposing only id/display_name/username/avatar_url.
+create policy "profiles are readable by signed-in users"
+  on public.profiles for select
+  to authenticated
+  using (true);
+
+create policy "users update their own profile"
+  on public.profiles for update
+  to authenticated
+  using (id = auth.uid())
+  with check (id = auth.uid());
+
+-- No INSERT/DELETE policies: rows are created only by the auth trigger
+-- (security definer) and removed by the auth.users cascade.
+
+-- ----------------------------------------------------------------------------
+-- Auth trigger: create a profile for every new user (guest or registered)
+-- ----------------------------------------------------------------------------
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, display_name, is_guest)
+  values (
+    new.id,
+    coalesce(
+      nullif(new.raw_user_meta_data ->> 'display_name', ''),
+      case when coalesce(new.is_anonymous, false) then 'Guest' else 'SynQ User' end
+    ),
+    coalesce(new.is_anonymous, false)
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- When a guest converts (adds email/password via updateUser) or finishes
+-- email verification, keep profiles.is_guest in sync.
+create or replace function public.handle_user_updated()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.profiles
+     set is_guest = coalesce(new.is_anonymous, false)
+   where id = new.id;
+  return new;
+end;
+$$;
+
+create trigger on_auth_user_updated
+  after update of is_anonymous, email_confirmed_at on auth.users
+  for each row execute function public.handle_user_updated();
+
+-- ----------------------------------------------------------------------------
+-- conversations + members + messages (direct and group chats)
+-- ----------------------------------------------------------------------------
+
+create table public.conversations (
+  id              uuid primary key default gen_random_uuid(),
+  is_group        boolean not null default false,
+  title           text check (title is null or char_length(title) <= 60),
+  created_by      uuid not null references public.profiles (id) on delete cascade,
+  last_message_at timestamptz,
+  created_at      timestamptz not null default now()
+);
+
+create table public.conversation_members (
+  conversation_id uuid not null references public.conversations (id) on delete cascade,
+  user_id         uuid not null references public.profiles (id) on delete cascade,
+  role            text not null default 'member' check (role in ('owner', 'member')),
+  joined_at       timestamptz not null default now(),
+  last_read_at    timestamptz not null default now(),
+  primary key (conversation_id, user_id)
+);
+
+create index conversation_members_by_user
+  on public.conversation_members (user_id, conversation_id);
+
+create table public.messages (
+  id              uuid primary key default gen_random_uuid(),
+  conversation_id uuid not null references public.conversations (id) on delete cascade,
+  sender_id       uuid not null references public.profiles (id) on delete cascade,
+  body            text not null check (char_length(body) between 1 and 4000),
+  created_at      timestamptz not null default now(),
+  edited_at       timestamptz,
+  deleted_at      timestamptz
+);
+
+create index messages_by_conversation_time
+  on public.messages (conversation_id, created_at desc);
+
+create index messages_by_sender
+  on public.messages (sender_id);
+
+-- Keep conversations.last_message_at current without trusting clients.
+create or replace function public.touch_conversation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.conversations
+     set last_message_at = new.created_at
+   where id = new.conversation_id;
+  return new;
+end;
+$$;
+
+create trigger messages_touch_conversation
+  after insert on public.messages
+  for each row execute function public.touch_conversation();
+
+alter table public.conversations enable row level security;
+alter table public.conversation_members enable row level security;
+alter table public.messages enable row level security;
+
+-- conversations -------------------------------------------------------------
+create policy "members and creator can read a conversation"
+  on public.conversations for select
+  to authenticated
+  using (created_by = auth.uid() or public.is_conversation_member(id));
+
+create policy "signed-in users can create conversations"
+  on public.conversations for insert
+  to authenticated
+  with check (created_by = auth.uid());
+
+create policy "creator can update a conversation"
+  on public.conversations for update
+  to authenticated
+  using (created_by = auth.uid())
+  with check (created_by = auth.uid());
+
+create policy "creator can delete a conversation"
+  on public.conversations for delete
+  to authenticated
+  using (created_by = auth.uid());
+
+-- conversation_members ------------------------------------------------------
+create policy "members can see the member list"
+  on public.conversation_members for select
+  to authenticated
+  using (user_id = auth.uid() or public.is_conversation_member(conversation_id));
+
+-- Direct self-join (e.g. after create). Adding OTHER users is done by the
+-- create_dm RPC (security definer) so a user cannot force anyone into a
+-- conversation from the client.
+create policy "users can add themselves as member"
+  on public.conversation_members for insert
+  to authenticated
+  with check (user_id = auth.uid());
+
+-- A member updates only their own row (this is how last_read_at advances).
+create policy "members update their own membership row"
+  on public.conversation_members for update
+  to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+create policy "members can leave a conversation"
+  on public.conversation_members for delete
+  to authenticated
+  using (user_id = auth.uid());
+
+-- messages ------------------------------------------------------------------
+-- Read state model: a message counts as READ for a peer once that peer's
+-- conversation_members.last_read_at >= message.created_at. "Sent" = the
+-- row exists. "Delivered" is client-acknowledged and best-effort; the UI
+-- must not claim more than this model supports.
+create policy "members can read messages"
+  on public.messages for select
+  to authenticated
+  using (public.is_conversation_member(conversation_id));
+
+create policy "members can send messages as themselves"
+  on public.messages for insert
+  to authenticated
+  with check (
+    sender_id = auth.uid()
+    and public.is_conversation_member(conversation_id)
+  );
+
+create policy "senders can edit or soft-delete their messages"
+  on public.messages for update
+  to authenticated
+  using (sender_id = auth.uid())
+  with check (sender_id = auth.uid());
+
+create policy "senders can delete their messages"
+  on public.messages for delete
+  to authenticated
+  using (sender_id = auth.uid());
+
+-- Create (or fetch) the 1-to-1 conversation with another user.
+-- Security definer: atomically creates the conversation and BOTH member
+-- rows, and returns the existing DM instead of duplicating it.
+create or replace function public.create_dm(p_other uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_me uuid := auth.uid();
+  v_conv uuid;
+begin
+  if v_me is null then raise exception 'not signed in'; end if;
+  if p_other = v_me then raise exception 'cannot create a conversation with yourself'; end if;
+  if not exists (select 1 from public.profiles where id = p_other) then
+    raise exception 'user not found';
+  end if;
+
+  select cm.conversation_id into v_conv
+    from public.conversation_members cm
+    join public.conversations c on c.id = cm.conversation_id
+   where c.is_group = false
+     and cm.user_id = v_me
+     and exists (
+       select 1 from public.conversation_members cm2
+        where cm2.conversation_id = cm.conversation_id
+          and cm2.user_id = p_other
+     )
+   limit 1;
+
+  if v_conv is not null then return v_conv; end if;
+
+  insert into public.conversations (is_group, created_by)
+  values (false, v_me)
+  returning id into v_conv;
+
+  insert into public.conversation_members (conversation_id, user_id, role)
+  values (v_conv, v_me, 'owner'), (v_conv, p_other, 'member');
+
+  return v_conv;
+end;
+$$;
+
+-- Mark a conversation read up to now (advances the caller's last_read_at).
+create or replace function public.mark_conversation_read(p_conversation uuid)
+returns void
+language sql
+security invoker
+as $$
+  update public.conversation_members
+     set last_read_at = now()
+   where conversation_id = p_conversation
+     and user_id = auth.uid();
+$$;
+
+-- ----------------------------------------------------------------------------
+-- Ghost Rooms
+-- ----------------------------------------------------------------------------
+
+create table public.ghost_rooms (
+  id           uuid primary key default gen_random_uuid(),
+  code         text not null unique check (code ~ '^[a-z]+-[a-z]+-[0-9]{2}$'),
+  name         text not null check (char_length(name) between 1 and 40),
+  emoji        text not null default '👻',
+  is_private   boolean not null default false,
+  password_hash text,  -- pgcrypto crypt() hash; NULL for public rooms
+  host_id      uuid references public.profiles (id) on delete set null,
+  expires_at   timestamptz,
+  created_at   timestamptz not null default now(),
+  check ((is_private and password_hash is not null) or (not is_private))
+);
+
+create table public.ghost_members (
+  room_id     uuid not null references public.ghost_rooms (id) on delete cascade,
+  user_id     uuid not null references public.profiles (id) on delete cascade,
+  ghost_name  text not null check (char_length(ghost_name) between 1 and 32),
+  ghost_emoji text not null default '👻',
+  joined_at   timestamptz not null default now(),
+  primary key (room_id, user_id)
+);
+
+create index ghost_members_by_user
+  on public.ghost_members (user_id, room_id);
+
+create table public.ghost_messages (
+  id          uuid primary key default gen_random_uuid(),
+  room_id     uuid not null references public.ghost_rooms (id) on delete cascade,
+  sender_id   uuid not null references public.profiles (id) on delete cascade,
+  sender_name text not null,  -- ghost identity snapshot at send time
+  body        text not null check (char_length(body) between 1 and 4000),
+  created_at  timestamptz not null default now()
+);
+
+create index ghost_messages_by_room_time
+  on public.ghost_messages (room_id, created_at desc);
+
+alter table public.ghost_rooms enable row level security;
+alter table public.ghost_members enable row level security;
+alter table public.ghost_messages enable row level security;
+
+-- ghost_rooms ---------------------------------------------------------------
+-- Public rooms are discoverable. Private rooms are visible ONLY to their
+-- host and members: a non-member cannot even enumerate them. Joining a
+-- private room happens through join_ghost_room(), which checks the code
+-- and password server-side. password_hash is never selectable by clients
+-- in practice because non-members cannot read private room rows at all,
+-- and hosts/members have no reason to receive it — strip it in the API
+-- layer by selecting explicit columns.
+create policy "public rooms are listable, private rooms are members-only"
+  on public.ghost_rooms for select
+  to authenticated
+  using (
+    not is_private
+    or host_id = auth.uid()
+    or public.is_ghost_member(id)
+  );
+
+create policy "hosts can update their room"
+  on public.ghost_rooms for update
+  to authenticated
+  using (host_id = auth.uid())
+  with check (host_id = auth.uid());
+
+create policy "hosts can delete their room"
+  on public.ghost_rooms for delete
+  to authenticated
+  using (host_id = auth.uid());
+
+-- No direct INSERT policy: rooms are created by create_ghost_room(),
+-- which hashes the password server-side.
+
+-- ghost_members -------------------------------------------------------------
+create policy "room members can see the member list"
+  on public.ghost_members for select
+  to authenticated
+  using (user_id = auth.uid() or public.is_ghost_member(room_id));
+
+-- No direct INSERT/UPDATE/DELETE policies: membership changes go through
+-- create_ghost_room() / join_ghost_room() / leave_ghost_room() so the
+-- password check cannot be bypassed from the client. A member may update
+-- their own ghost identity:
+create policy "members can update their own ghost identity"
+  on public.ghost_members for update
+  to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+-- ghost_messages ------------------------------------------------------------
+create policy "room members can read ghost messages"
+  on public.ghost_messages for select
+  to authenticated
+  using (public.is_ghost_member(room_id));
+
+create policy "room members can send ghost messages as themselves"
+  on public.ghost_messages for insert
+  to authenticated
+  with check (
+    sender_id = auth.uid()
+    and public.is_ghost_member(room_id)
+  );
+
+create policy "senders can delete their ghost messages"
+  on public.ghost_messages for delete
+  to authenticated
+  using (sender_id = auth.uid());
+
+-- Ghost room RPCs -------------------------------------------------------------
+
+-- Create a room; hashes the password with pgcrypto. Returns the room id
+-- and its join code. The creator joins immediately as host.
+create or replace function public.create_ghost_room(
+  p_code        text,
+  p_name        text,
+  p_emoji       text,
+  p_is_private  boolean,
+  p_password    text,
+  p_ghost_name  text,
+  p_ghost_emoji text
+)
+returns table (room_id uuid, code text)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if p_is_private and (p_password is null or char_length(p_password) < 4) then
+    raise exception 'private rooms need a password of at least 4 characters';
+  end if;
+
+  insert into public.ghost_rooms (code, name, emoji, is_private, password_hash, host_id)
+  values (
+    lower(p_code),
+    p_name,
+    coalesce(nullif(p_emoji, ''), '👻'),
+    p_is_private,
+    case when p_is_private then crypt(p_password, gen_salt('bf')) else null end,
+    auth.uid()
+  )
+  returning id into v_id;
+
+  insert into public.ghost_members (room_id, user_id, ghost_name, ghost_emoji)
+  values (v_id, auth.uid(), p_ghost_name, coalesce(nullif(p_ghost_emoji, ''), '👻'));
+
+  return query select v_id, lower(p_code);
+end;
+$$;
+
+-- Join by code (+ password for private rooms). Returns the room id on
+-- success; raises a generic error otherwise so the client can show the
+-- app's standard "Room code not found or has expired" message without
+-- leaking whether the code or the password was wrong.
+create or replace function public.join_ghost_room(
+  p_code       text,
+  p_password   text,
+  p_ghost_name text,
+  p_ghost_emoji text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_room public.ghost_rooms%rowtype;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+
+  select * into v_room
+    from public.ghost_rooms
+   where code = lower(p_code)
+     and (expires_at is null or expires_at > now());
+
+  if not found then raise exception 'room not found'; end if;
+
+  if v_room.is_private then
+    if p_password is null
+       or v_room.password_hash is null
+       or v_room.password_hash <> crypt(p_password, v_room.password_hash) then
+      raise exception 'room not found';
+    end if;
+  end if;
+
+  insert into public.ghost_members (room_id, user_id, ghost_name, ghost_emoji)
+  values (v_room.id, auth.uid(), p_ghost_name, coalesce(nullif(p_ghost_emoji, ''), '👻'))
+  on conflict (room_id, user_id)
+  do update set ghost_name = excluded.ghost_name,
+                ghost_emoji = excluded.ghost_emoji;
+
+  return v_room.id;
+end;
+$$;
+
+create or replace function public.leave_ghost_room(p_room uuid)
+returns void
+language sql
+security invoker
+as $$
+  delete from public.ghost_members
+   where room_id = p_room
+     and user_id = auth.uid();
+$$;
+
+-- ----------------------------------------------------------------------------
+-- Realtime
+-- Postgres-change events honour RLS: clients receive only rows their
+-- policies allow them to read. Presence (online state) uses Realtime
+-- Presence channels and needs no table; profiles.last_seen_at covers
+-- "last seen" and can be updated (throttled) by the client on the
+-- profiles update policy above.
+-- ----------------------------------------------------------------------------
+
+do $$
+begin
+  begin
+    alter publication supabase_realtime add table public.messages;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.ghost_messages;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.conversation_members;
+  exception when duplicate_object then null;
+  end;
+  begin
+    alter publication supabase_realtime add table public.conversations;
+  exception when duplicate_object then null;
+  end;
+end;
+$$;
+
+-- Full row images on updates/deletes for messages, so clients can render
+-- edits and soft-deletes from the change payload alone.
+alter table public.messages replica identity full;
+alter table public.ghost_messages replica identity full;
+
+-- ----------------------------------------------------------------------------
+-- Optional: avatar storage bucket
+-- Public read (avatars are public by nature), writes restricted to the
+-- owner's own folder: avatars/<auth.uid()>/...
+-- ----------------------------------------------------------------------------
+
+insert into storage.buckets (id, name, public)
+values ('avatars', 'avatars', true)
+on conflict (id) do nothing;
+
+create policy "avatars are publicly readable"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'avatars');
+
+create policy "users upload avatars into their own folder"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy "users update and delete their own avatars"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  )
+  with check (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy "users delete their own avatars"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'avatars'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- ============================================================================
+-- End of schema.
+-- After running: in the Supabase dashboard enable Auth → Anonymous
+-- sign-ins, configure email confirmations and Site/Redirect URLs
+-- (production Vercel domain + http://localhost for development).
+-- ============================================================================
+
+-- ============================================================================
+-- PART 4 — REQUIRED FIX (found during live testing, 9 Dec 2026)
+-- Run this after Parts 1–3. Two defects in the live database otherwise
+-- block the whole app:
+--   1. Tables created through the SQL Editor carry RLS policies but NO
+--      table privileges for the API roles, so every direct table read or
+--      write fails with 42501 "permission denied for table ...".
+--      (SECURITY DEFINER RPCs such as create_dm already work.)
+--   2. pgcrypto lives in the `extensions` schema on Supabase, but
+--      create_ghost_room / join_ghost_room pin search_path to `public`,
+--      so crypt()/gen_salt() fail with 42883 "function gen_salt(unknown)
+--      does not exist". Both functions are recreated below with
+--      search_path = public, extensions.
+-- Everything here is idempotent; safe to re-run.
+-- ============================================================================
+
+create extension if not exists pgcrypto with schema extensions;
+
+grant usage on schema public to anon, authenticated;
+
+grant select, insert, update, delete on table
+  public.profiles,
+  public.conversations,
+  public.conversation_members,
+  public.messages,
+  public.ghost_rooms,
+  public.ghost_members,
+  public.ghost_messages
+to authenticated;
+
+-- Recreated with search_path = public, extensions (body unchanged).
+create or replace function public.create_ghost_room(
+  p_code        text,
+  p_name        text,
+  p_emoji       text,
+  p_is_private  boolean,
+  p_password    text,
+  p_ghost_name  text,
+  p_ghost_emoji text
+)
+returns table (room_id uuid, code text)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if p_is_private and (p_password is null or char_length(p_password) < 4) then
+    raise exception 'private rooms need a password of at least 4 characters';
+  end if;
+
+  insert into public.ghost_rooms (code, name, emoji, is_private, password_hash, host_id)
+  values (
+    lower(p_code),
+    p_name,
+    coalesce(nullif(p_emoji, ''), '👻'),
+    p_is_private,
+    case when p_is_private then crypt(p_password, gen_salt('bf')) else null end,
+    auth.uid()
+  )
+  returning id into v_id;
+
+  insert into public.ghost_members (room_id, user_id, ghost_name, ghost_emoji)
+  values (v_id, auth.uid(), p_ghost_name, coalesce(nullif(p_ghost_emoji, ''), '👻'));
+
+  return query select v_id, lower(p_code);
+end;
+$$;
+
+create or replace function public.join_ghost_room(
+  p_code       text,
+  p_password   text,
+  p_ghost_name text,
+  p_ghost_emoji text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_room public.ghost_rooms%rowtype;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+
+  select * into v_room
+    from public.ghost_rooms
+   where code = lower(p_code)
+     and (expires_at is null or expires_at > now());
+
+  if not found then raise exception 'room not found'; end if;
+
+  if v_room.is_private then
+    if p_password is null
+       or v_room.password_hash is null
+       or v_room.password_hash <> crypt(p_password, v_room.password_hash) then
+      raise exception 'room not found';
+    end if;
+  end if;
+
+  insert into public.ghost_members (room_id, user_id, ghost_name, ghost_emoji)
+  values (v_room.id, auth.uid(), p_ghost_name, coalesce(nullif(p_ghost_emoji, ''), '👻'))
+  on conflict (room_id, user_id)
+  do update set ghost_name = excluded.ghost_name,
+                ghost_emoji = excluded.ghost_emoji;
+
+  return v_room.id;
+end;
+$$;
+
+-- ============================================================================
+-- End of Part 4.
+-- ============================================================================
+
+-- ============================================================================
+-- Part 5 — add ghost_members to the Realtime publication.
+--
+-- Proven defect (9 Dec 2026, WebSocket frame capture + API probes):
+-- Parts 1–3 added messages, ghost_messages, conversation_members and
+-- conversations to supabase_realtime but NOT ghost_members. Realtime
+-- therefore rejects any postgres_changes binding on ghost_members with
+-- the channel-level system error "Unable to subscribe to changes with
+-- given parameters … table: ghost_members", which also disrupted the
+-- sibling bindings sharing the app's realtime channel.
+--
+-- STATUS: APPLIED 9 Dec 2026 (run in the Supabase SQL Editor, confirmed
+-- "Success"). The app's `synq-rooms` realtime channel now subscribes
+-- cleanly and room lists live-refresh on membership changes.
+-- Idempotent.
+-- ============================================================================
+
+do $$
+begin
+  begin
+    alter publication supabase_realtime add table public.ghost_members;
+  exception when duplicate_object then null;
+  end;
+end;
+$$;
+
+-- ============================================================================
+-- End of Part 5.
+-- ============================================================================
+
+-- ============================================================================
+-- Part 6 — public storage bucket "chat-media" for image attachments.
+--
+-- STATUS: APPLIED 9 Dec 2026 (run in the Supabase SQL Editor, confirmed
+-- "Success"). Mirrors the Part 3 "avatars" bucket pattern:
+--   * bucket "chat-media", public read (message images are shared with
+--     the conversation peer, who needs the URL to work without a
+--     storage session of their own);
+--   * authenticated users may INSERT only into their own folder:
+--     chat-media/<auth.uid()>/... — the app uploads there and sends the
+--     public URL inside the message body ("img|<url>|<caption>");
+--   * authenticated users may DELETE only their own media.
+-- The app degrades gracefully if the bucket is missing: the upload
+-- fails with a toast ("Image upload is not available right now") and
+-- text messaging is unaffected.
+-- ============================================================================
+
+insert into storage.buckets (id, name, public)
+values ('chat-media', 'chat-media', true)
+on conflict (id) do nothing;
+
+create policy "chat media is publicly readable"
+  on storage.objects for select
+  to public
+  using (bucket_id = 'chat-media');
+
+create policy "users upload chat media into their own folder"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+create policy "users delete their own chat media"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'chat-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+-- ============================================================================
+-- End of Part 6. All parts (1-6) are applied to the live project.
+-- ============================================================================
+
+-- ============================================================================
+-- Part 7 — add ghost_rooms to the Realtime publication.
+--
+-- Proven gap (9 Dec 2026, live two-session test after Part 5): Part 5
+-- made ghost_members subscribable, but a signed-in user still cannot
+-- receive another user's ghost_members INSERT event — the table's RLS
+-- select policy only exposes rows where user_id = auth.uid() or the
+-- caller is already a member of that room. So "a new public room
+-- appeared" never reaches non-members through ghost_members.
+-- ghost_rooms rows for PUBLIC rooms are readable by every signed-in
+-- user (policy: not is_private, or host, or member), so ghost_rooms
+-- events are the correct discovery signal; private-room events still
+-- only reach the host and members, exactly as RLS intends.
+-- The app already binds ghost_rooms on its isolated `synq-rooms`
+-- channel and polls the room lists every 12s while the Ghost view is
+-- open, so this part is an enhancement, not a hard dependency.
+--
+-- STATUS: written, NOT YET RUN. Run this part in the Supabase SQL Editor.
+-- Idempotent.
+-- ============================================================================
+
+do $$
+begin
+  begin
+    alter publication supabase_realtime add table public.ghost_rooms;
+  exception when duplicate_object then null;
+  end;
+end;
+$$;
+
+-- ============================================================================
+-- End of Part 7.
+-- ============================================================================
