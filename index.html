@@ -574,7 +574,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeModal(
 let authMode = 'guest';
 let authMsg = null; /* {type:'error'|'ok', text} */
 const redirectUrl = () => location.origin + location.pathname;
-const EMAIL_LIMIT_MSG = 'Email limit reached for now — SynQ\'s built-in email service can only send a few emails per hour, so this email could not be sent. Please wait a while and try again. (The app owner can lift this limit by enabling custom email — see SMTP_SETUP.md.)';
+const EMAIL_LIMIT_MSG = 'Too many emails in a short time — please wait a minute and try again. If you just requested this email, check your inbox (and spam folder) first, it may already be on its way.';
 function friendlyAuthError(err){
   const m = String((err && err.message) || err || 'Something went wrong');
   const code = String((err && err.code) || '');
