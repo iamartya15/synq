@@ -148,14 +148,15 @@ async function callNvidia(key, model, messages) {
    delta, then data: {"done":true}. If the upstream fails before the first
    token, a single data: {"error":"AI_UPSTREAM_FAILED"} event is sent so the
    client can show its normal fallback message. */
-async function streamNvidia(key, model, messages, res) {
+async function streamNvidia(key, model, messages, res, firstTokenMs) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 60000);
   let wrote = false;
-  /* First-token budget: if the model has not produced a single token in
-     6s, abort so the caller can fall through to the next (faster) model
-     instead of leaving the user staring at "Thinking...". */
-  const firstTimer = setTimeout(() => { if (!wrote) ctl.abort(); }, 6000);
+  /* First-token budget: if this model has not produced a single token in
+     firstTokenMs, abort so the caller can fall through to the next model
+     instead of leaving the user staring at "Thinking...". The last model
+     in the chain gets no budget (0) so a reply always streams eventually. */
+  const firstTimer = firstTokenMs > 0 ? setTimeout(() => { if (!wrote) ctl.abort(); }, firstTokenMs) : null;
   try {
     const r = await fetch(NVIDIA_URL, {
       method: 'POST',
@@ -195,11 +196,11 @@ async function streamNvidia(key, model, messages, res) {
     res.end();
     return true;
   } catch (e) {
-    clearTimeout(timer); clearTimeout(firstTimer);
+    clearTimeout(timer); if (firstTimer) clearTimeout(firstTimer);
     if (!wrote && !res.headersSent) return false; /* caller falls back to JSON */
     try { res.write('data: ' + JSON.stringify({ error: 'AI_UPSTREAM_FAILED' }) + '\n\n'); res.end(); } catch (e2) {}
     return true;
-  } finally { clearTimeout(timer); clearTimeout(firstTimer); }
+  } finally { clearTimeout(timer); if (firstTimer) clearTimeout(firstTimer); }
 }
 
 async function callGemini(key, prompt, image) {
@@ -289,8 +290,9 @@ module.exports = async (req, res) => {
          falls through to the next. Clients that ask for stream:false (or
          when every stream start fails) get the classic JSON, also chained. */
       if (body.stream !== false) {
-        for (const m of models) {
-          const streamed = await streamNvidia(nvKey, m, messages, res);
+        for (let i = 0; i < models.length; i++) {
+          const budget = i === models.length - 1 ? 0 : 5000;
+          const streamed = await streamNvidia(nvKey, models[i], messages, res, budget);
           if (streamed) return;
         }
       }
