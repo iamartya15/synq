@@ -2274,8 +2274,8 @@ function ghostListHtml(){
 function roomItemHtml(r, mine){
   const badges = [];
   if (r.is_official) badges.push('<span class="badge reg">Official</span>');
-  if (r.gender_lock) badges.push(`<span class="badge guest">Verified Email · ${r.gender_lock === 'male' ? 'Male' : r.gender_lock === 'female' ? 'Female' : 'Other'} only</span>`);
-  else if (r.requires_verified_email) badges.push('<span class="badge guest">Verified Email</span>');
+  if (r.gender_lock) badges.push('<span class="badge guest">🔒 Sign-in Required</span>');
+  else if (r.requires_verified_email) badges.push('<span class="badge guest">🔒 Sign-in Required</span>');
   const preview = r.description
     ? esc(r.description)
     : (mine ? 'Code: ' + esc(r.code) : 'Public room · tap to join');
