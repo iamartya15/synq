@@ -69,33 +69,34 @@ async function askNvidia(key, persona, roomName, context, triggerBody) {
     'If the latest message is abusive or hateful, reply with one short chill line asking to keep it friendly, nothing more.',
   ].join('\n');
   const convo = context.map(m => `${m.who}: ${m.body}`).join('\n');
+  const userMsg = 'Recent chat:\n' + convo + '\n\nReply now as ' + persona.name + ' to the latest message: "' + triggerBody + '"';
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 20000);
-  try {
+  const timer = setTimeout(() => ctl.abort(), 30000);
+  async function call(messages) {
     const r = await fetch(NVIDIA_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({
-        model: TEXT_MODEL,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: 'Recent chat:\n' + convo + '\n\nReply now as ' + persona.name + ' to the latest message: "' + triggerBody + '"' },
-        ],
-        temperature: 0.7, max_tokens: 1024,
-      }),
+      body: JSON.stringify({ model: TEXT_MODEL, messages, temperature: 0.7, max_tokens: 2048 }),
       signal: ctl.signal,
     });
     if (!r.ok) throw new Error('NVIDIA ' + r.status);
     const j = await r.json();
     const choice = (j.choices && j.choices[0]) || {};
-    let text = (choice.message && choice.message.content) || '';
-    if (!text && choice.message && choice.message.reasoning_content) {
-      /* Reasoning models sometimes leave content empty; the tail of the
-         reasoning usually contains the drafted reply. Take its last line. */
-      const lines = String(choice.message.reasoning_content).split('\n').map(s => s.trim()).filter(Boolean);
-      text = lines.length ? lines[lines.length - 1] : '';
-    }
+    const text = (choice.message && choice.message.content) || '';
     if (!text) askNvidia.lastDiag = 'finish=' + (choice.finish_reason || '?') + ' keys=' + (choice.message ? Object.keys(choice.message).join(',') : 'none');
+    return text;
+  }
+  try {
+    let raw = await call([
+      { role: 'system', content: system },
+      { role: 'user', content: userMsg },
+    ]);
+    if (!raw) {
+      /* Some NIM reasoning models return empty content with a system role;
+         retry with the instructions merged into a single user message. */
+      raw = await call([{ role: 'user', content: system + '\n\n' + userMsg }]);
+    }
+    let text = raw || '';
     text = text.replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
     const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
     text = sentences.slice(0, 2).join(' ').slice(0, 280);
