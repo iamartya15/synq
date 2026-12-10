@@ -18,7 +18,9 @@ const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
    first-token budget falls through to the next, so a reply always lands. */
 const TEXT_MODELS = (process.env.NVIDIA_TEXT_MODEL ? [process.env.NVIDIA_TEXT_MODEL] : []).concat([
   'meta/llama-3.1-8b-instruct',
+  'meta/llama-3.2-3b-instruct',
   'nvidia/llama-3.1-nemotron-nano-8b-v1',
+  'mistralai/mistral-7b-instruct-v0.3',
   'nvidia/nemotron-3.5-lightning-30b-a3b',
 ]);
 const VISION_MODEL = process.env.NVIDIA_VISION_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b';
@@ -166,6 +168,7 @@ async function streamNvidia(key, model, messages, res, firstTokenMs) {
     });
     if (!r.ok || !r.body) throw new Error('NVIDIA stream ' + r.status);
     res.statusCode = 200;
+    res.setHeader('X-SynQ-Model', model);
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('X-Accel-Buffering', 'no');
@@ -298,12 +301,13 @@ module.exports = async (req, res) => {
       }
       let text = '';
       let lastErr = null;
+      let usedModel = null;
       for (const m of models) {
-        try { text = await callNvidia(nvKey, m, messages); if (text) break; }
+        try { text = await callNvidia(nvKey, m, messages); if (text) { usedModel = m; break; } }
         catch (e) { lastErr = e; }
       }
       if (!text && lastErr) throw lastErr;
-      return send(res, 200, { text: text || 'I could not generate a reply just now — please try again.' });
+      return send(res, 200, { text: text || 'I could not generate a reply just now — please try again.', model: usedModel });
     }
     const full = history.map(h => (h.role === 'assistant' ? 'Assistant: ' : 'User: ') + String(h.content || '')).join('\n');
     const text = await callGemini(gemKey, SYSTEM_PROMPT + '\n\n' + (full ? full + '\n' : '') + 'User: ' + userText, image);
