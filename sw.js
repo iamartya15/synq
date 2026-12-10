@@ -32,10 +32,16 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const convId = e.notification.data && e.notification.data.convId;
   e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
-      if (wins.length) return wins[0].focus();
-      return self.clients.openWindow('/');
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (wins) => {
+      const win = wins.find((w) => 'focus' in w);
+      if (win) {
+        await win.focus();
+        if (convId) win.postMessage({ type: 'OPEN_CHAT', convId });
+        return;
+      }
+      return self.clients.openWindow(convId ? '/?chat=' + encodeURIComponent(convId) : '/');
     })
   );
 });
