@@ -408,6 +408,10 @@ audio.msg-media{background:transparent;height:40px}
 .msbar button{background:rgba(255,255,255,.16);color:#fff;border:0;border-radius:10px;padding:7px 10px;font-weight:700;cursor:pointer;font-size:var(--fs-sm)}
 .pin-ic{font-size:11px;margin-right:2px}
 .conv-item{ -webkit-touch-callout: none; }
+.recent-x{flex:none;width:34px;height:34px;border:0;background:none;color:var(--muted);font-size:21px;line-height:1;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.recent-x:hover{background:var(--line);color:var(--ink)}
+.recent-head{display:flex;align-items:center;justify-content:space-between;padding:10px 10px 4px}
+.recent-clear{font-size:12px}
 .you-topbar{ display:flex; align-items:center; justify-content:space-between; padding:2px 2px 0; }
 .you-topbar .yt{ font-size:var(--fs-lg); font-weight:800; }
 .icon-btns{ display:flex; gap:6px; }
@@ -2166,22 +2170,43 @@ function convItemHtml(c){
     ${c.unread ? `<span class="unread-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
   </div>`;
 }
+/* Recent Chats shortcuts in Contacts: cleared entries persist per user in
+   localStorage ({personId: clearedAtISO}). A person stays hidden until a
+   message newer than the clear time exists, then they reappear. This only
+   manages the shortcut list — Chats tab conversations and Saved Contacts
+   are never touched. */
+function recentClearedMap(){
+  try { return JSON.parse(localStorage.getItem('synq_recent_cleared_' + me()) || '{}') || {}; } catch (e) { return {}; }
+}
+function saveRecentCleared(map){
+  try { localStorage.setItem('synq_recent_cleared_' + me(), JSON.stringify(map)); } catch (e) {}
+}
+function recentPartners(){
+  const cleared = recentClearedMap();
+  const partners = [];
+  const seenP = new Set();
+  for (const c of S.convs){
+    if (c.is_group) continue;
+    const pr = convPeerProfile(c);
+    if (!pr || seenP.has(pr.id)) continue;
+    seenP.add(pr.id);
+    const lastAt = (c.lastMsg && c.lastMsg.created_at) || c.last_message_at || c.created_at || '';
+    const clearedAt = cleared[pr.id];
+    if (clearedAt && lastAt && lastAt <= clearedAt) continue;
+    partners.push(pr);
+  }
+  return partners;
+}
 function findListHtml(){
   const res = S.peopleResults;
   const q = S.peopleSearch.trim();
   const isPhoneQ = q.replace(/\D/g, '').length >= 7 && /^[+\d][\d\s-]*$/.test(q);
   let body = '';
   if (res === null){
-    const partners = [];
-    const seenP = new Set();
-    for (const c of S.convs){
-      if (c.is_group) continue;
-      const pr = convPeerProfile(c);
-      if (pr && !seenP.has(pr.id)){ seenP.add(pr.id); partners.push(pr); }
-    }
+    const partners = recentPartners();
     body = `
       ${S.savedContacts.length ? `<div class="small muted" style="padding:4px 10px;font-weight:700">SAVED CONTACTS</div>` + S.savedContacts.map(p => personItemHtml(p, true)).join('') : ''}
-      ${partners.length ? `<div class="small muted" style="padding:10px 10px 4px;font-weight:700">RECENT CHATS</div>` + partners.map(p => personItemHtml(p, false)).join('') : ''}
+      ${partners.length ? `<div class="recent-head"><span class="small muted" style="font-weight:700">RECENT CHATS</span><button class="linklike recent-clear" data-act="recent-clear-all">Clear all</button></div>` + partners.map(p => personItemHtml(p, false, false, true)).join('') : ''}
       ${!S.savedContacts.length && !partners.length ? `<div class="empty-state"><div class="big">👥</div><h3>No contacts yet</h3><p>Find people by @username or phone number above, then save them here. Private accounts can only be found by their exact phone number.</p></div>` : ''}`;
   } else if (res.length){
     body = res.map(p => personItemHtml(p, false, true)).join('');
@@ -2203,7 +2228,7 @@ function findListHtml(){
     <button class="btn block" data-act="nearby-open" style="margin-top:8px">⚡ SynQ Zap · Nearby Turbo Share</button></div>
     <div class="list-scroll">${body}</div>`;
 }
-function personItemHtml(p, saved, isResult){
+function personItemHtml(p, saved, isResult, recent){
   const seen = lastSeenText(p.last_seen_at);
   const isSaved = saved || S.savedContacts.some(x => x.id === p.id);
   return `
@@ -2215,6 +2240,7 @@ function personItemHtml(p, saved, isResult){
     </div>
     ${isResult ? `<button class="btn sm ${isSaved ? '' : 'primary'}" data-act="${isSaved ? 'unsave-contact' : 'save-contact'}" data-id="${p.id}" style="flex:none">${isSaved ? 'Saved ✓' : 'Save'}</button>`
       : (seen ? `<span class="small muted" style="flex:none">${esc(seen === 'Online' ? '🟢' : seen)}</span>` : '')}
+    ${recent ? `<button class="recent-x" data-act="recent-remove" data-id="${p.id}" aria-label="Remove ${esc(p.display_name)} from recent chats" title="Remove from recent chats">×</button>` : ''}
   </div>`;
 }
 function aiListHtml(){
@@ -3493,6 +3519,27 @@ document.addEventListener('click', async e => {
       }
       openConversation(el.dataset.id); break; }
     case 'open-person': startDm(el.dataset.id); break;
+    case 'recent-remove': {
+      /* The × button is the closest [data-act], so this never opens the DM. */
+      const map = recentClearedMap();
+      map[el.dataset.id] = new Date().toISOString();
+      saveRecentCleared(map);
+      renderList();
+      toast('Removed from recent chats');
+      break; }
+    case 'recent-clear-all': openModal(`
+            <h3>Clear recent chats?</h3>
+            <p class="small muted" style="line-height:1.6">This only clears the Recent Chats shortcut list in Contacts. Your conversations in the Chats tab and your Saved Contacts stay untouched. Someone reappears here when you exchange a new message with them.</p>
+            <div class="mrow"><button class="btn" data-act="modal-close">Cancel</button><button class="btn danger" data-act="recent-clear-confirm">Clear all</button></div>`); break;
+    case 'recent-clear-confirm': {
+      const map = recentClearedMap();
+      const now = new Date().toISOString();
+      for (const p of recentPartners()) map[p.id] = now;
+      saveRecentCleared(map);
+      closeModal();
+      renderList();
+      toast('Recent chats cleared');
+      break; }
     case 'open-room': openRoom(el.dataset.id); break;
     case 'join-public': joinPublicRoom(el.dataset.id); break;
     case 'start-room': openModal(roomModalHtml()); break;
