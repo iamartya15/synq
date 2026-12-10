@@ -668,6 +668,7 @@ const I = {
 /* ================= modal & menu ================= */
 let lastFocus = null;
 function openModal(html, opts = {}){
+  hideInstallBanner(); /* the install pill must never overlay a modal's buttons */
   lastFocus = document.activeElement;
   const root = $('#modalRoot');
   root.innerHTML = `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
@@ -1251,6 +1252,8 @@ function hideInstallBanner(){
 function maybeShowInstallBanner(){
   if (isInstalledApp() || installDismissedRecently()) return;
   if (!S.user) return; /* never over the login screen */
+  if (S.mainOpen) return; /* never over an open chat/room — it covered the composer buttons */
+  if (document.querySelector('#modalRoot .modal')) return; /* never over a modal */
   if (document.getElementById('installBanner')) return;
   const ios = isIosSafari();
   if (!ios && !deferredInstallPrompt) return;
@@ -1376,6 +1379,7 @@ function updateConvPreview(convId, msg, mine){
   sortConvs(); renderNav(); renderList();
 }
 async function openConversation(convId){
+  hideInstallBanner();
   S.openConvId = convId; S.view = 'chats'; S.mainOpen = true;
   S.loadingMsgs = true; S.messages = [];
   renderAll();
@@ -1613,6 +1617,7 @@ async function loadRooms(){
 }
 function openRoomById(roomId){ return S.rooms.find(r => r.id === roomId); }
 async function openRoom(roomId){
+  hideInstallBanner();
   S.openRoomId = roomId; S.view = 'ghost'; S.mainOpen = true;
   const { data, error } = await sb.from('ghost_messages').select('*')
     .eq('room_id', roomId).order('created_at', { ascending: true }).limit(300);

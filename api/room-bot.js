@@ -81,7 +81,7 @@ async function askNvidia(key, persona, roomName, context, triggerBody) {
           { role: 'system', content: system },
           { role: 'user', content: 'Recent chat:\n' + convo + '\n\nReply now as ' + persona.name + ' to the latest message: "' + triggerBody + '"' },
         ],
-        temperature: 0.9, top_p: 0.95, max_tokens: 90,
+        temperature: 0.9, top_p: 0.95, max_tokens: 320,
       }),
       signal: ctl.signal,
     });
@@ -157,7 +157,8 @@ module.exports = async (req, res) => {
     const replies = [];
     for (const persona of chosen) {
       await sleep(900 + Math.random() * 1800); /* natural pacing */
-      const text = await askNvidia(nvKey, persona, room.name, context, trigger.body);
+      let text = await askNvidia(nvKey, persona, room.name, context, trigger.body);
+      if (!text) text = await askNvidia(nvKey, persona, room.name, context, trigger.body); /* one retry on an empty completion */
       if (text) replies.push({ bot_id: persona.id, body: text });
     }
     return send(res, 200, { ok: true, replies });
