@@ -1544,7 +1544,7 @@ async function sendAttachment(file){
     await persistMessage(temp);
   } else {
     const room = openRoomById(S.openRoomId);
-    const senderName = room ? room.myGhostName : ghostIdentity().name;
+    const senderName = room ? effectiveGhostName(room) : ghostIdentity().name;
     S.drafts['r:' + S.openRoomId] = '';
     const temp = { id: crypto.randomUUID(), room_id: S.openRoomId, sender_id: me(), sender_name: senderName,
       body, created_at: new Date().toISOString(), _pending: true };
@@ -1597,7 +1597,7 @@ function notifyTyping(){
   S.lastTypingSent = now;
   const inRoom = S.typingTopic && S.typingTopic.startsWith('typing-r-');
   const room = inRoom ? openRoomById(S.openRoomId) : null;
-  const name = room ? (room.myGhostName || ghostIdentity().name)
+  const name = room ? effectiveGhostName(room)
                      : (S.profile ? S.profile.display_name : 'Someone');
   try { S.typingCh.send({ type: 'broadcast', event: 'typing', payload: { uid: me(), name } }); } catch(e) {}
 }
@@ -1616,8 +1616,30 @@ async function loadRooms(){
   S.publicRooms = (pubs || []).filter(r => !S.rooms.some(m => m.id === r.id));
 }
 function openRoomById(roomId){ return S.rooms.find(r => r.id === roomId); }
+/* The name a member actually sends under in a room. A membership row can
+   carry a stale "Guest" alias (joined before the profile loaded, or before
+   signing in properly); when the account has a real identity name, that
+   name wins everywhere: composer placeholder, typing label, sender name. */
+function effectiveGhostName(room){
+  const stored = room ? (room.myGhostName || '') : '';
+  if (stored && stored !== 'Guest') return stored;
+  const idn = ghostIdentity().name;
+  if (idn && idn !== 'Guest') return idn;
+  return stored || idn || 'Guest';
+}
+/* Self-heal a stale "Guest" membership alias to the real identity name. */
+async function healRoomGhostName(room){
+  if (!room) return;
+  const want = effectiveGhostName(room);
+  if (!want || want === 'Guest' || room.myGhostName === want) return;
+  room.myGhostName = want;
+  try {
+    await sb.from('ghost_members').update({ ghost_name: want }).eq('room_id', room.id).eq('user_id', me());
+  } catch (e) { /* display name already correct locally */ }
+}
 async function openRoom(roomId){
   hideInstallBanner();
+  healRoomGhostName(openRoomById(roomId));
   S.openRoomId = roomId; S.view = 'ghost'; S.mainOpen = true;
   const { data, error } = await sb.from('ghost_messages').select('*')
     .eq('room_id', roomId).order('created_at', { ascending: true }).limit(300);
@@ -1630,7 +1652,7 @@ async function sendGhostMessage(){
   const ta = $('#composerInput'); if (!ta || !S.openRoomId) return;
   const body = ta.value.trim(); if (!body) return;
   const room = openRoomById(S.openRoomId);
-  const senderName = room ? room.myGhostName : ghostIdentity().name;
+  const senderName = room ? effectiveGhostName(room) : ghostIdentity().name;
   ta.value = ''; S.drafts['r:' + S.openRoomId] = ''; autoGrow(ta); ta.focus();
   const temp = { id: crypto.randomUUID(), room_id: S.openRoomId, sender_id: me(), sender_name: senderName,
     body, created_at: new Date().toISOString(), _pending: true };
@@ -2393,7 +2415,7 @@ function roomMainHtml(){
     </div>
     <div class="msgs" id="msgs">${roomMessagesHtml()}</div>
     ${typingBarHtml()}
-    ${composerHtml('r:' + room.id, 'Message as ' + (room.myGhostName || 'ghost') + '…')}`;
+    ${composerHtml('r:' + room.id, 'Message as ' + effectiveGhostName(room) + '…')}`;
 }
 function roomMessagesHtml(){
   if (!S.roomMessages.length)

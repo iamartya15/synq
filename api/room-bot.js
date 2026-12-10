@@ -19,8 +19,8 @@ const ROOM_BOTS = {
     { id: 'b0700002-0000-4000-8000-000000000002', name: 'Meera', style: 'warm, curious conversationalist who asks small follow-up questions' },
   ],
   'tech-chai-02': [
-    { id: 'b0700003-0000-4000-8000-000000000003', name: 'Kabir', style: 'sharp tech and building buddy, practical and quick' },
-    { id: 'b0700004-0000-4000-8000-000000000004', name: 'Zoya', style: 'creative, upbeat night-owl who loves ideas' },
+    { id: 'b0700003-0000-4000-8000-000000000003', name: 'Kabir', style: 'tech guy, practical, dry humour, talks coding and daily life' },
+    { id: 'b0700004-0000-4000-8000-000000000004', name: 'Zoya', style: 'creative, chill, likes design, reels and random talks' },
   ],
   'synq-male-03': [
     { id: 'b0700005-0000-4000-8000-000000000005', name: 'Rohan', style: 'sporty, straightforward guy, casual bro energy but respectful' },
@@ -61,11 +61,29 @@ async function rest(path, jwt) {
   return r.json();
 }
 
+/* Natural short fallbacks, used ONLY when the model returns nothing usable
+   (timeout / empty completion). Plain group-chat lines, never taglines. */
+const FALLBACKS = ['heyy, kya scene?', 'haha sahi hai', 'same yaar', 'tu bata, kya chal raha?', 'arre nice', 'hmm, aur batao'];
+const GREET_FALLBACKS = ['heyy, kya scene?', 'hey! kya haal?', 'heyy, tu bata kya chal raha'];
+const BANNED_CLICHE = /(night'?s (still )?young|ideas are brewing|let'?s brainstorm|rise and grind|good vibes only|chase your dreams|hustle|grind never stops|to the moon|dream big|stay positive,? always)/i;
+
+function istNow() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date());
+    const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(new Date()));
+    const part = hour < 5 ? 'late night' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : hour < 21 ? 'evening' : 'night';
+    return { label: parts + ' IST', part, hour };
+  } catch (e) { return { label: '', part: '', hour: 12 }; }
+}
+
 async function askNvidia(key, persona, roomName, context, triggerBody) {
+  const now = istNow();
   const system = [
     `You are ${persona.name}, a regular young Indian user chatting in a group chat room called "${roomName}". Your vibe: ${persona.style}.`,
-    'Reply to the latest message like a real person in a chat room.',
-    'STRICT RULES: maximum 1-2 SHORT sentences, under 30 words total. Casual English or Hinglish, matching the vibe of the latest message. Never say you are an AI, a bot or a language model. No formal tone, no lists, no long explanations, no excessive emojis (zero or one).',
+    `Current time in India: ${now.label} (${now.part} right now). Match the time of day: do NOT say good night / night's young / late night lines unless it is actually night in India.`,
+    'Reply to the latest message like a real friend typing in a group chat.',
+    'STRICT RULES: ONE short line only, 4 to 15 words. Casual chat style, normal or lowercase, like real WhatsApp texts. Match the language of the latest message: Hinglish/Roman Hindi in = Hinglish out, English in = English out, Hindi in = Hindi out. Short replies to short messages: "Hy" gets "heyy, kya scene?" style answers, not a paragraph.',
+    'NEVER use poster/tagline lines: no "night\'s young", no "ideas are brewing", no "let\'s brainstorm", no motivational slogans, no poetic lines, no forced time-of-day cliches. Just react to what the person actually said, like a normal friend. Never say you are an AI, a bot or a language model. No formal tone, no lists. Zero or one emoji.',
     'If the latest message is abusive or hateful, reply with one short chill line asking to keep it friendly, nothing more.',
   ].join('\n');
   const convo = context.map(m => `${m.who}: ${m.body}`).join('\n');
@@ -99,7 +117,8 @@ async function askNvidia(key, persona, roomName, context, triggerBody) {
     let text = raw || '';
     text = text.replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
     const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
-    text = sentences.slice(0, 2).join(' ').slice(0, 280);
+    text = (sentences[0] || '').slice(0, 160);
+    if (BANNED_CLICHE.test(text)) return ''; /* cheesy line: caller retries / falls back */
     return text;
   } finally { clearTimeout(timer); }
 }
@@ -150,7 +169,7 @@ module.exports = async (req, res) => {
 
     /* Recent context (attachment markers skipped). */
     const recent = await rest('/rest/v1/ghost_messages?room_id=eq.' + encodeURIComponent(roomId) +
-      '&select=sender_id,sender_name,body,created_at&order=created_at.desc&limit=6', jwt);
+      '&select=sender_id,sender_name,body,created_at&order=created_at.desc&limit=8', jwt);
     const context = (Array.isArray(recent) ? recent : [])
       .reverse()
       .filter(m => !/^(img|file)\|/.test(m.body || ''))
@@ -164,10 +183,22 @@ module.exports = async (req, res) => {
     }
 
     const replies = [];
+    const isGreeting = /^(hy+|hi+|hey+|helo+|hello+|namaste|hii+)\b/i.test(String(trigger.body || '').trim());
     for (const persona of chosen) {
       await sleep(900 + Math.random() * 1800); /* natural pacing */
-      let text = await askNvidia(nvKey, persona, room.name, context, trigger.body);
-      if (!text) text = await askNvidia(nvKey, persona, room.name, context, trigger.body); /* one retry on an empty completion */
+      let text = '';
+      try {
+        text = await askNvidia(nvKey, persona, room.name, context, trigger.body);
+        if (!text) text = await askNvidia(nvKey, persona, room.name, context, trigger.body); /* one retry on empty/cliche */
+      } catch (e) { text = ''; }
+      if (!text) {
+        /* Model gave nothing usable: one natural human fallback line,
+           never a tagline. Only the first persona falls back. */
+        if (!replies.length) {
+          const pool = isGreeting ? GREET_FALLBACKS : FALLBACKS;
+          text = pool[Math.floor(Math.random() * pool.length)];
+        }
+      }
       if (text) replies.push({ bot_id: persona.id, body: text });
     }
     return send(res, 200, { ok: true, replies, diag: replies.length ? undefined : (askNvidia.lastDiag || 'empty') });
