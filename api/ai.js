@@ -12,7 +12,15 @@
 */
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const TEXT_MODEL = process.env.NVIDIA_TEXT_MODEL || 'nvidia/nemotron-3.5-lightning-30b-a3b';
+/* Fast text models first: small instruct models answer in ~1s, while the
+   Nemotron reasoning model needed 5-11s before its first token. The chain
+   is tried in order; a model that errors (404/410/429) or stalls past the
+   first-token budget falls through to the next, so a reply always lands. */
+const TEXT_MODELS = (process.env.NVIDIA_TEXT_MODEL ? [process.env.NVIDIA_TEXT_MODEL] : []).concat([
+  'meta/llama-3.1-8b-instruct',
+  'nvidia/llama-3.1-nemotron-nano-8b-v1',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+]);
 const VISION_MODEL = process.env.NVIDIA_VISION_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 const MAX_TEXT_CHARS = 60000; /* ~15k tokens of document text, safely truncated */
 
@@ -144,6 +152,10 @@ async function streamNvidia(key, model, messages, res) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 60000);
   let wrote = false;
+  /* First-token budget: if the model has not produced a single token in
+     6s, abort so the caller can fall through to the next (faster) model
+     instead of leaving the user staring at "Thinking...". */
+  const firstTimer = setTimeout(() => { if (!wrote) ctl.abort(); }, 6000);
   try {
     const r = await fetch(NVIDIA_URL, {
       method: 'POST',
@@ -183,11 +195,11 @@ async function streamNvidia(key, model, messages, res) {
     res.end();
     return true;
   } catch (e) {
-    clearTimeout(timer);
+    clearTimeout(timer); clearTimeout(firstTimer);
     if (!wrote && !res.headersSent) return false; /* caller falls back to JSON */
     try { res.write('data: ' + JSON.stringify({ error: 'AI_UPSTREAM_FAILED' }) + '\n\n'); res.end(); } catch (e2) {}
     return true;
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); clearTimeout(firstTimer); }
 }
 
 async function callGemini(key, prompt, image) {
@@ -258,7 +270,7 @@ module.exports = async (req, res) => {
 
   try {
     if (nvKey) {
-      const model = image ? VISION_MODEL : TEXT_MODEL;
+      const models = image ? [VISION_MODEL] : TEXT_MODELS;
       const messages = [
         { role: 'system', content: SYSTEM_PROMPT },
         ...history.map(h => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.content || '').slice(0, 4000) })),
@@ -272,13 +284,23 @@ module.exports = async (req, res) => {
         messages.push({ role: 'user', content: userText });
       }
       /* Streaming by default: first token reaches the user in ~1-2s instead
-         of waiting for the full completion. Clients that ask for
-         stream:false (or a failed stream start) get the classic JSON. */
+         of waiting for the full completion. Text chats walk the fast-model
+         chain: a model that errors or stalls past the first-token budget
+         falls through to the next. Clients that ask for stream:false (or
+         when every stream start fails) get the classic JSON, also chained. */
       if (body.stream !== false) {
-        const streamed = await streamNvidia(nvKey, model, messages, res);
-        if (streamed) return;
+        for (const m of models) {
+          const streamed = await streamNvidia(nvKey, m, messages, res);
+          if (streamed) return;
+        }
       }
-      const text = await callNvidia(nvKey, model, messages);
+      let text = '';
+      let lastErr = null;
+      for (const m of models) {
+        try { text = await callNvidia(nvKey, m, messages); if (text) break; }
+        catch (e) { lastErr = e; }
+      }
+      if (!text && lastErr) throw lastErr;
       return send(res, 200, { text: text || 'I could not generate a reply just now — please try again.' });
     }
     const full = history.map(h => (h.role === 'assistant' ? 'Assistant: ' : 'User: ') + String(h.content || '')).join('\n');
