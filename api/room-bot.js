@@ -81,13 +81,21 @@ async function askNvidia(key, persona, roomName, context, triggerBody) {
           { role: 'system', content: system },
           { role: 'user', content: 'Recent chat:\n' + convo + '\n\nReply now as ' + persona.name + ' to the latest message: "' + triggerBody + '"' },
         ],
-        temperature: 0.9, top_p: 0.95, max_tokens: 320,
+        temperature: 0.7, max_tokens: 1024,
       }),
       signal: ctl.signal,
     });
     if (!r.ok) throw new Error('NVIDIA ' + r.status);
     const j = await r.json();
-    let text = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+    const choice = (j.choices && j.choices[0]) || {};
+    let text = (choice.message && choice.message.content) || '';
+    if (!text && choice.message && choice.message.reasoning_content) {
+      /* Reasoning models sometimes leave content empty; the tail of the
+         reasoning usually contains the drafted reply. Take its last line. */
+      const lines = String(choice.message.reasoning_content).split('\n').map(s => s.trim()).filter(Boolean);
+      text = lines.length ? lines[lines.length - 1] : '';
+    }
+    if (!text) askNvidia.lastDiag = 'finish=' + (choice.finish_reason || '?') + ' keys=' + (choice.message ? Object.keys(choice.message).join(',') : 'none');
     text = text.replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, ' ').trim();
     const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean);
     text = sentences.slice(0, 2).join(' ').slice(0, 280);
@@ -161,7 +169,7 @@ module.exports = async (req, res) => {
       if (!text) text = await askNvidia(nvKey, persona, room.name, context, trigger.body); /* one retry on an empty completion */
       if (text) replies.push({ bot_id: persona.id, body: text });
     }
-    return send(res, 200, { ok: true, replies });
+    return send(res, 200, { ok: true, replies, diag: replies.length ? undefined : (askNvidia.lastDiag || 'empty') });
   } catch (e) {
     return send(res, 200, { ok: false, error: 'BOT_FAILED', detail: String(e.message || e).slice(0, 200) });
   }
