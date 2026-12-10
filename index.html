@@ -1711,27 +1711,74 @@ async function persistGhostMessage(temp){
     toast('Message could not be sent.');
   }
 }
+/* Bot typing indicator + resilient trigger: bots never broadcast typing
+   events, so the sender's own client shows "<Bot> is typing…" locally
+   while the reply is being generated, and the route call gets one retry
+   so a brief network drop does not silently lose the reply. */
+const ROOM_BOT_NAMES = {
+  'synq-lounge-01': ['Aarav', 'Meera'],
+  'tech-chai-02': ['Kabir', 'Zoya'],
+  'synq-male-03': ['Rohan', 'Dev'],
+  'synq-female-04': ['Ananya', 'Riya'],
+  'synq-other-05': ['Alex', 'Sam']
+};
+let botTypingTimer = null, botTypingName = '';
+function showBotTyping(roomId, name){
+  hideBotTyping();
+  botTypingName = name;
+  const render = () => {
+    if (S.openRoomId !== roomId){ hideBotTyping(); return; }
+    const bar = $('#typingBar'); if (!bar) return;
+    bar.classList.add('on');
+    bar.innerHTML = `<span class="tdots"><i></i><i></i><i></i></span><span></span>`;
+    bar.lastElementChild.textContent = name + ' is typing…';
+  };
+  render();
+  botTypingTimer = setInterval(render, 2500);
+  setTimeout(hideBotTyping, 90000);
+}
+function hideBotTyping(){
+  if (botTypingTimer){ clearInterval(botTypingTimer); botTypingTimer = null; }
+  const bar = $('#typingBar');
+  if (bar && botTypingName && bar.textContent.includes(botTypingName)){ bar.classList.remove('on'); bar.innerHTML = ''; }
+  botTypingName = '';
+}
 function maybeTriggerRoomBot(row){
   const room = openRoomById(row.room_id) || S.publicRooms.find(r => r.id === row.room_id);
   if (!room || !room.is_official) return;
+  const names = ROOM_BOT_NAMES[room.code] || [];
+  if (names.length && S.openRoomId === row.room_id) showBotTyping(row.room_id, names[0]);
   (async () => {
     try {
       const { data: sess } = await sb.auth.getSession();
       const token = sess && sess.session ? sess.session.access_token : '';
       if (!token) return;
-      const r = await fetch('/api/room-bot', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ room_id: row.room_id, message_id: row.id })
-      });
-      const j = await r.json().catch(() => null);
-      if (!j || !j.ok || !Array.isArray(j.replies) || !j.replies.length) return;
-      /* The route only generates text; posting goes through the validated
-         SECURITY DEFINER RPC, so no service-role key exists client-side. */
-      await sb.rpc('post_bot_replies', {
-        p_room_id: row.room_id, p_trigger_message_id: row.id, p_replies: j.replies
-      });
+      for (let attempt = 0; attempt < 2; attempt++){
+        try {
+          const r = await fetch('/api/room-bot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+            body: JSON.stringify({ room_id: row.room_id, message_id: row.id })
+          });
+          const j = await r.json().catch(() => null);
+          if (!j || !j.ok || !Array.isArray(j.replies) || !j.replies.length){
+            if (attempt === 0){ await new Promise(res => setTimeout(res, 3000)); continue; }
+            return;
+          }
+          /* The route only generates text; posting goes through the validated
+             SECURITY DEFINER RPC, so no service-role key exists client-side.
+             The RPC is idempotent, so a retry can never double-post. */
+          await sb.rpc('post_bot_replies', {
+            p_room_id: row.room_id, p_trigger_message_id: row.id, p_replies: j.replies
+          });
+          return;
+        } catch (e) {
+          if (attempt === 0){ await new Promise(res => setTimeout(res, 3000)); continue; }
+          return;
+        }
+      }
     } catch (e) { /* bots are best-effort; the chat itself never depends on them */ }
+    finally { hideBotTyping(); }
   })();
 }
 async function deleteGhostMessage(id){
