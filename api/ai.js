@@ -12,17 +12,22 @@
 */
 
 const NVIDIA_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-/* Fast text models first: small instruct models answer in ~1s, while the
-   Nemotron reasoning model needed 5-11s before its first token. The chain
-   is tried in order; a model that errors (404/410/429) or stalls past the
-   first-token budget falls through to the next, so a reply always lands. */
+/* Measured 10 Dec 2026: this NVIDIA key is NOT entitled to the small
+   llama/mistral/nano models (each 404s and burns ~1s), only to the
+   Nemotron family. The lightning model is a reasoning model and needed
+   5-11s before its first token, so requests below send
+   chat_template_kwargs.enable_thinking=false to skip the thinking phase.
+   If the endpoint rejects that field, the call retries once without it. */
 const TEXT_MODELS = (process.env.NVIDIA_TEXT_MODEL ? [process.env.NVIDIA_TEXT_MODEL] : []).concat([
-  'meta/llama-3.1-8b-instruct',
-  'meta/llama-3.2-3b-instruct',
-  'nvidia/llama-3.1-nemotron-nano-8b-v1',
-  'mistralai/mistral-7b-instruct-v0.3',
   'nvidia/nemotron-3.5-lightning-30b-a3b',
 ]);
+
+function nvidiaBody(model, messages, stream, withKwargs) {
+  const body = { model, messages, temperature: 0.6, max_tokens: 2048 };
+  if (stream) body.stream = true;
+  if (withKwargs) body.chat_template_kwargs = { enable_thinking: false };
+  return JSON.stringify(body);
+}
 const VISION_MODEL = process.env.NVIDIA_VISION_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b';
 const MAX_TEXT_CHARS = 60000; /* ~15k tokens of document text, safely truncated */
 
@@ -131,12 +136,21 @@ async function callNvidia(key, model, messages) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 45000);
   try {
-    const r = await fetch(NVIDIA_URL, {
+    let r = await fetch(NVIDIA_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 2048 }),
+      body: nvidiaBody(model, messages, false, true),
       signal: ctl.signal,
     });
+    if (!r.ok) {
+      /* Endpoint may reject chat_template_kwargs — retry once without it. */
+      r = await fetch(NVIDIA_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: nvidiaBody(model, messages, false, false),
+        signal: ctl.signal,
+      });
+    }
     if (!r.ok) {
       const t = await r.text().catch(() => '');
       throw new Error('NVIDIA ' + r.status + ': ' + t.slice(0, 300));
@@ -160,12 +174,21 @@ async function streamNvidia(key, model, messages, res, firstTokenMs) {
      in the chain gets no budget (0) so a reply always streams eventually. */
   const firstTimer = firstTokenMs > 0 ? setTimeout(() => { if (!wrote) ctl.abort(); }, firstTokenMs) : null;
   try {
-    const r = await fetch(NVIDIA_URL, {
+    let r = await fetch(NVIDIA_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 2048, stream: true }),
+      body: nvidiaBody(model, messages, true, true),
       signal: ctl.signal,
     });
+    if (!r.ok || !r.body) {
+      /* Endpoint may reject chat_template_kwargs — retry once without it. */
+      r = await fetch(NVIDIA_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: nvidiaBody(model, messages, true, false),
+        signal: ctl.signal,
+      });
+    }
     if (!r.ok || !r.body) throw new Error('NVIDIA stream ' + r.status);
     res.statusCode = 200;
     res.setHeader('X-SynQ-Model', model);
