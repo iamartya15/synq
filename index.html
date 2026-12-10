@@ -287,17 +287,34 @@ a{color:var(--brand)}
 @keyframes toastIn{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
 /* WhatsApp-style top notification banner (in-app, other tab/chat) */
 #msgBanner{position:fixed;left:50%;top:calc(var(--sp-3) + env(safe-area-inset-top));transform:translateX(-50%);
-  z-index:110;width:min(440px,calc(100vw - 24px));display:flex;align-items:center;gap:12px;cursor:pointer;
-  background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:18px;
-  box-shadow:var(--shadow-lg);padding:10px 12px;animation:bannerIn .32s var(--ease)}
+  z-index:110;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:6px;cursor:pointer;
+  background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:22px;
+  box-shadow:var(--shadow-lg);padding:12px 14px;animation:bannerIn .32s var(--ease)}
 #msgBanner.hide{animation:bannerOut .25s var(--ease) forwards}
 @keyframes bannerIn{from{transform:translate(-50%,-130%);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 @keyframes bannerOut{to{transform:translate(-50%,-130%);opacity:0}}
+#msgBanner .mb-top{display:flex;align-items:center;gap:12px;width:100%}
+#msgBanner .mb-ava{position:relative;flex:none}
+#msgBanner .mb-badge{position:absolute;right:-3px;bottom:-3px;width:17px;height:17px;border-radius:50%;
+  background:var(--brand);color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;
+  justify-content:center;border:2px solid var(--surface)}
 #msgBanner .mb-body{flex:1;min-width:0}
 #msgBanner .mb-name{font-weight:700;font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#msgBanner .mb-text{font-size:var(--fs-sm);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msgBanner .mb-name .mb-now{color:var(--muted);font-weight:500}
+#msgBanner .mb-text{font-size:var(--fs-sm);color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
 #msgBanner .mb-x{flex:none;width:30px;height:30px;border:none;border-radius:50%;background:var(--surface-3);
   color:var(--muted);font-size:15px;line-height:1;cursor:pointer}
+#msgBanner .mb-actions{display:flex;gap:2px;width:100%;padding-left:54px}
+#msgBanner .mb-act{border:none;background:none;color:var(--brand);font-weight:700;font-size:var(--fs-sm);
+  padding:7px 12px;border-radius:var(--r-full);cursor:pointer}
+#msgBanner .mb-act:hover{background:var(--surface-3)}
+#msgBanner .mb-reply{display:none;gap:8px;width:100%;align-items:center}
+#msgBanner .mb-reply.on{display:flex}
+#msgBanner .mb-input{flex:1;min-width:0;border:1px solid var(--line);border-radius:var(--r-full);
+  background:var(--surface-2,var(--surface));color:var(--text);padding:10px 14px;font-size:var(--fs-sm);outline:none}
+#msgBanner .mb-send{flex:none;width:40px;height:40px;border:none;border-radius:50%;background:var(--brand);
+  color:#fff;font-size:16px;cursor:pointer}
 /* bottom nav (mobile) */
 #bottomNav{display:none}
 .switch{position:relative;width:48px;height:27px;flex:none}
@@ -1011,15 +1028,28 @@ async function enterApp(session){
   finally { S.loadingConvs = false; S.loadingRooms = false; }
   renderAll();
   subscribeRealtime();
-  /* OS-notification tap that cold-started the app: /?chat=<convId> */
+  /* OS-notification tap that cold-started the app:
+     /?chat=<convId>            -> open that chat
+     /?chat=<convId>&focus=1    -> open + focus the composer (Reply)
+     /?chat=<convId>&action=mark_read|mute -> apply, stay on the list */
   try {
-    const chatParam = new URLSearchParams(location.search).get('chat');
+    const params = new URLSearchParams(location.search);
+    const chatParam = params.get('chat');
     if (chatParam){
+      const action = params.get('action');
+      const focus = params.get('focus');
       const keep = new URLSearchParams(location.search);
-      keep.delete('chat');
+      ['chat', 'action', 'focus'].forEach(k => keep.delete(k));
       const qs = keep.toString();
       history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
-      if (S.convs.some(c => c.id === chatParam)) openConversation(chatParam);
+      if (S.convs.some(c => c.id === chatParam)){
+        if (action === 'mark_read') markRead(chatParam);
+        else if (action === 'mute') muteConvById(chatParam);
+        else {
+          await openConversation(chatParam);
+          if (focus){ const ta = $('#composerInput'); if (ta) ta.focus(); }
+        }
+      }
     }
   } catch(e) {}
 }
@@ -1245,12 +1275,22 @@ if ('serviceWorker' in navigator){
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* installability only — app works without it */ });
   });
-  /* OS-notification tap while SynQ is already open: sw.js posts OPEN_CHAT. */
+  /* OS-notification tap while SynQ is already open: sw.js posts OPEN_CHAT
+     (open the chat) or NOTIF_ACTION (mark_read / mute without opening). */
   navigator.serviceWorker.addEventListener('message', async e => {
     const d = e.data || {};
-    if (d.type !== 'OPEN_CHAT' || !d.convId || !S.booted) return;
+    if (!d.convId || !S.booted) return;
+    if (d.type === 'NOTIF_ACTION'){
+      if (d.action === 'mark_read') markRead(d.convId);
+      else if (d.action === 'mute') muteConvById(d.convId);
+      return;
+    }
+    if (d.type !== 'OPEN_CHAT') return;
     if (!S.convs.some(c => c.id === d.convId)) await loadConversations();
-    if (S.convs.some(c => c.id === d.convId)) openConversation(d.convId);
+    if (S.convs.some(c => c.id === d.convId)){
+      await openConversation(d.convId);
+      if (d.focus){ const ta = $('#composerInput'); if (ta) ta.focus(); }
+    }
   });
 }
 let deferredInstallPrompt = null;
@@ -1398,25 +1438,86 @@ function hideMsgBanner(){
   b.classList.add('hide');
   setTimeout(() => b.remove(), 260);
 }
+async function muteConv(conv){
+  if (!conv || conv.myMuted) return;
+  if (await setMemberFields(conv, { muted: true })){
+    conv.myMuted = true; renderList(); toast('Notifications muted');
+  }
+}
+async function muteConvById(convId){
+  let conv = S.convs.find(c => c.id === convId);
+  if (!conv){ await loadConversations(); conv = S.convs.find(c => c.id === convId); }
+  if (conv) muteConv(conv);
+}
+async function sendQuickReply(convId, body){
+  const { data, error } = await sb.from('messages')
+    .insert({ id: crypto.randomUUID(), conversation_id: convId, sender_id: me(), body })
+    .select().single();
+  if (error){ toast('Reply failed to send — try again'); return false; }
+  updateConvPreview(convId, data, true);
+  markRead(convId);
+  return true;
+}
 function showMsgBanner(conv, msg){
   const prof = S.profiles && S.profiles.get ? S.profiles.get(msg.sender_id) : null;
   const name = (prof && prof.display_name) || convTitle(conv) || 'New message';
-  const text = previewText(msg.body).slice(0, 120);
+  const text = previewText(msg.body).slice(0, 160);
+  const convId = msg.conversation_id;
   let b = document.getElementById('msgBanner');
+  /* Same chat, quick-reply open: just refresh the preview, keep the typed text. */
+  if (b && b.dataset.convId === convId && b.querySelector('.mb-reply.on')){
+    const t = b.querySelector('.mb-text'); if (t) t.textContent = text;
+    return;
+  }
   if (!b){
     b = document.createElement('div');
     b.id = 'msgBanner';
     b.setAttribute('role', 'button');
     document.body.appendChild(b);
   }
+  b.dataset.convId = convId;
   b.classList.remove('hide');
-  b.innerHTML = `${avatarHtml(prof, 42)}<div class="mb-body"><div class="mb-name">${esc(name)}</div><div class="mb-text">${esc(text)}</div></div><button class="mb-x" aria-label="Dismiss">×</button>`;
-  b.onclick = e => {
+  b.innerHTML = `
+    <div class="mb-top">
+      <div class="mb-ava">${avatarHtml(prof, 42)}<span class="mb-badge">Q</span></div>
+      <div class="mb-body"><div class="mb-name">${esc(name)} <span class="mb-now">· now</span></div><div class="mb-text">${esc(text)}</div></div>
+      <button class="mb-x" aria-label="Dismiss">×</button>
+    </div>
+    <div class="mb-actions">
+      <button class="mb-act mb-reply-btn">Reply</button>
+      <button class="mb-act mb-read-btn">Mark as read</button>
+      <button class="mb-act mb-mute-btn">Mute</button>
+    </div>
+    <div class="mb-reply">
+      <input class="mb-input" type="text" placeholder="Reply to ${esc(name)}…" maxlength="2000">
+      <button class="mb-send" aria-label="Send reply">➤</button>
+    </div>`;
+  const doSend = async () => {
+    const input = b.querySelector('.mb-input');
+    const body = input.value.trim();
+    if (!body) return;
+    input.value = '';
+    if (await sendQuickReply(convId, body)){ hideMsgBanner(); toast('Reply sent'); }
+  };
+  b.onclick = async e => {
     if (e.target.closest('.mb-x')){ hideMsgBanner(); return; }
+    if (e.target.closest('.mb-reply-btn')){
+      clearTimeout(_bannerTimer); /* pause auto-dismiss while replying */
+      b.querySelector('.mb-reply').classList.add('on');
+      b.querySelector('.mb-input').focus();
+      return;
+    }
+    if (e.target.closest('.mb-send')){ doSend(); return; }
+    if (e.target.closest('.mb-input')) return;
+    if (e.target.closest('.mb-read-btn')){ markRead(convId); hideMsgBanner(); return; }
+    if (e.target.closest('.mb-mute-btn')){ hideMsgBanner(); muteConv(conv); return; }
     hideMsgBanner();
     closeModal();
-    openConversation(msg.conversation_id);
+    openConversation(convId);
   };
+  b.querySelector('.mb-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); doSend(); }
+  });
   clearTimeout(_bannerTimer);
   _bannerTimer = setTimeout(hideMsgBanner, 4500);
 }
@@ -1425,7 +1526,19 @@ async function showDmNotification(conv, msg){
   const name = (prof && prof.display_name) || 'New message';
   const body = previewText(msg.body).slice(0, 120);
   const convId = msg.conversation_id;
-  const opts = { body, icon: '/icon-192.png', badge: '/icon-192.png', tag: 'dm-' + convId, data: { convId } };
+  const soundEnabled = !!prefs.sound;
+  const opts = {
+    body, icon: '/icon-192.png', badge: '/icon-192.png',
+    tag: 'dm-' + convId, renotify: true,
+    silent: !soundEnabled,
+    vibrate: soundEnabled ? [120, 60, 120] : undefined,
+    actions: [
+      { action: 'reply', title: 'Reply' },
+      { action: 'mark_read', title: 'Mark as read' },
+      { action: 'mute', title: 'Mute' },
+    ],
+    data: { convId, senderName: name },
+  };
   try {
     /* Android Chrome requires the service-worker path; new Notification()
        throws there. serviceWorker.ready resolves once sw.js is active. */
@@ -1433,7 +1546,8 @@ async function showDmNotification(conv, msg){
       const reg = await navigator.serviceWorker.ready;
       if (reg && reg.showNotification){ await reg.showNotification(name, opts); return; }
     }
-    const n = new Notification(name, opts);
+    /* Desktop fallback: actions/vibrate/renotify are SW-only and throw here. */
+    const n = new Notification(name, { body, icon: '/icon-192.png', tag: 'dm-' + convId, silent: !soundEnabled });
     n.onclick = () => { try { window.focus(); } catch (e) {} openConversation(convId); n.close(); };
   } catch (e) { /* notifications unsupported here — sound still plays */ }
 }
